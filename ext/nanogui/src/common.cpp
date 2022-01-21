@@ -12,19 +12,28 @@
 #include <nanogui/screen.h>
 
 #if defined(_WIN32)
+#  ifndef NOMINMAX
+#  define NOMINMAX 1
+#  endif
 #  include <windows.h>
 #endif
 
 #include <nanogui/opengl.h>
+#include <nanogui/metal.h>
 #include <map>
 #include <thread>
 #include <chrono>
+#include <mutex>
 #include <iostream>
 
 #if !defined(_WIN32)
 #  include <locale.h>
 #  include <signal.h>
 #  include <dirent.h>
+#endif
+
+#if defined(EMSCRIPTEN)
+#  include <emscripten/emscripten.h>
 #endif
 
 NAMESPACE_BEGIN(nanogui)
@@ -43,6 +52,7 @@ void init() {
 
     #if defined(__APPLE__)
         disable_saved_application_state_osx();
+        glfwInitHint(GLFW_COCOA_CHDIR_RESOURCES, GLFW_FALSE);
     #endif
 
     glfwSetErrorCallback(
@@ -56,58 +66,123 @@ void init() {
     if (!glfwInit())
         throw std::runtime_error("Could not initialize GLFW!");
 
+#if defined(NANOGUI_USE_METAL)
+    metal_init();
+#endif
+
     glfwSetTime(0);
 }
 
 static bool mainloop_active = false;
 
-void mainloop(int refresh) {
+#if defined(EMSCRIPTEN)
+static double emscripten_last = 0;
+static float emscripten_refresh = 0;
+#endif
+
+std::mutex m_async_mutex;
+std::vector<std::function<void()>> m_async_functions;
+
+void mainloop(float refresh) {
     if (mainloop_active)
         throw std::runtime_error("Main loop is already running!");
+
+    auto mainloop_iteration = []() {
+        int num_screens = 0;
+
+        #if defined(EMSCRIPTEN)
+            double emscripten_now = glfwGetTime();
+            bool emscripten_redraw = false;
+            if (float((emscripten_now - emscripten_last) * 1000) > emscripten_refresh) {
+                emscripten_redraw = true;
+                emscripten_last = emscripten_now;
+            }
+        #endif
+
+        /* Run async functions */ {
+            std::lock_guard<std::mutex> guard(m_async_mutex);
+            for (auto &f : m_async_functions)
+                f();
+            m_async_functions.clear();
+        }
+
+        for (auto kv : __nanogui_screens) {
+            Screen *screen = kv.second;
+            if (!screen->visible()) {
+                continue;
+            } else if (glfwWindowShouldClose(screen->glfw_window())) {
+                screen->set_visible(false);
+                continue;
+            }
+            #if defined(EMSCRIPTEN)
+                if (emscripten_redraw || screen->tooltip_fade_in_progress())
+                    screen->redraw();
+            #endif
+            screen->draw_all();
+            num_screens++;
+        }
+
+        if (num_screens == 0) {
+            /* Give up if there was nothing to draw */
+            mainloop_active = false;
+            return;
+        }
+
+        #if !defined(EMSCRIPTEN)
+            /* Wait for mouse/keyboard or empty refresh events */
+            glfwWaitEvents();
+        #endif
+    };
+
+#if defined(EMSCRIPTEN)
+    emscripten_refresh = refresh;
+    /* The following will throw an exception and enter the main
+       loop within Emscripten. This means that none of the code below
+       (or in the caller, for that matter) will be executed */
+    emscripten_set_main_loop(mainloop_iteration, 0, 1);
+#endif
 
     mainloop_active = true;
 
     std::thread refresh_thread;
-    if (refresh > 0) {
-        /* If there are no mouse/keyboard events, try to refresh the
-           view roughly every 50 ms (default); this is to support animations
-           such as progress bars while keeping the system load
-           reasonably low */
-        refresh_thread = std::thread(
-            [refresh]() {
-                std::chrono::milliseconds time(refresh);
-                while (mainloop_active) {
-                    std::this_thread::sleep_for(time);
-                    glfwPostEmptyEvent();
-                }
-            }
-        );
+    std::chrono::microseconds quantum;
+    size_t quantum_count = 1;
+    if (refresh >= 0) {
+        quantum = std::chrono::microseconds((int64_t)(refresh * 1'000));
+        while (quantum.count() > 50'000) {
+            quantum /= 2;
+            quantum_count *= 2;
+        }
+    } else {
+        quantum = std::chrono::microseconds(50'000);
+        quantum_count = std::numeric_limits<size_t>::max();
     }
 
-    try {
-        while (mainloop_active) {
-            int numScreens = 0;
-            for (auto kv : __nanogui_screens) {
-                Screen *screen = kv.second;
-                if (!screen->visible()) {
-                    continue;
-                } else if (glfwWindowShouldClose(screen->glfwWindow())) {
-                    screen->setVisible(false);
-                    continue;
+    /* If there are no mouse/keyboard events, try to refresh the
+       view roughly every 50 ms (default); this is to support animations
+       such as progress bars while keeping the system load
+       reasonably low */
+    refresh_thread = std::thread(
+        [quantum, quantum_count]() {
+            while (true) {
+                for (size_t i = 0; i < quantum_count; ++i) {
+                    if (!mainloop_active)
+                        return;
+                    std::this_thread::sleep_for(quantum);
+                    for (auto kv : __nanogui_screens) {
+                        if (kv.second->tooltip_fade_in_progress())
+                            kv.second->redraw();
+                    }
                 }
-                screen->drawAll();
-                numScreens++;
+                for (auto kv : __nanogui_screens)
+                    kv.second->redraw();
             }
-
-            if (numScreens == 0) {
-                /* Give up if there was nothing to draw */
-                mainloop_active = false;
-                break;
-            }
-
-            /* Wait for mouse/keyboard or empty refresh events */
-            glfwWaitEvents();
         }
+    );
+
+    try {
+        while (mainloop_active)
+            mainloop_iteration();
 
         /* Process events once more */
         glfwPollEvents();
@@ -116,8 +191,12 @@ void mainloop(int refresh) {
         leave();
     }
 
-    if (refresh > 0)
-        refresh_thread.join();
+    refresh_thread.join();
+}
+
+void async(const std::function<void()> &func) {
+    std::lock_guard<std::mutex> guard(m_async_mutex);
+    m_async_functions.push_back(func);
 }
 
 void leave() {
@@ -128,12 +207,33 @@ bool active() {
     return mainloop_active;
 }
 
-void shutdown() {
-    glfwTerminate();
+std::pair<bool, bool> test_10bit_edr_support() {
+#if defined(NANOGUI_USE_METAL)
+    return metal_10bit_edr_support();
+#else
+    return { false, false };
+#endif
 }
 
-std::array<char, 8> utf8(int c) {
-    std::array<char, 8> seq;
+
+void shutdown() {
+    glfwTerminate();
+
+#if defined(NANOGUI_USE_METAL)
+    metal_shutdown();
+#endif
+}
+
+#if defined(__clang__)
+#  define NANOGUI_FALLTHROUGH [[clang::fallthrough]];
+#elif defined(__GNUG__)
+#  define NANOGUI_FALLTHROUGH __attribute__ ((fallthrough));
+#else
+#  define NANOGUI_FALLTHROUGH
+#endif
+
+std::string utf8(uint32_t c) {
+    char seq[8];
     int n = 0;
     if (c < 0x80) n = 1;
     else if (c < 0x800) n = 2;
@@ -143,30 +243,30 @@ std::array<char, 8> utf8(int c) {
     else if (c <= 0x7fffffff) n = 6;
     seq[n] = '\0';
     switch (n) {
-        case 6: seq[5] = 0x80 | (c & 0x3f); c = c >> 6; c |= 0x4000000;
-        case 5: seq[4] = 0x80 | (c & 0x3f); c = c >> 6; c |= 0x200000;
-        case 4: seq[3] = 0x80 | (c & 0x3f); c = c >> 6; c |= 0x10000;
-        case 3: seq[2] = 0x80 | (c & 0x3f); c = c >> 6; c |= 0x800;
-        case 2: seq[1] = 0x80 | (c & 0x3f); c = c >> 6; c |= 0xc0;
+        case 6: seq[5] = 0x80 | (c & 0x3f); c = c >> 6; c |= 0x4000000; NANOGUI_FALLTHROUGH
+        case 5: seq[4] = 0x80 | (c & 0x3f); c = c >> 6; c |= 0x200000;  NANOGUI_FALLTHROUGH
+        case 4: seq[3] = 0x80 | (c & 0x3f); c = c >> 6; c |= 0x10000;   NANOGUI_FALLTHROUGH
+        case 3: seq[2] = 0x80 | (c & 0x3f); c = c >> 6; c |= 0x800;     NANOGUI_FALLTHROUGH
+        case 2: seq[1] = 0x80 | (c & 0x3f); c = c >> 6; c |= 0xc0;      NANOGUI_FALLTHROUGH
         case 1: seq[0] = c;
     }
-    return seq;
+    return std::string(seq, seq + n);
 }
 
 int __nanogui_get_image(NVGcontext *ctx, const std::string &name, uint8_t *data, uint32_t size) {
-    static std::map<std::string, int> iconCache;
-    auto it = iconCache.find(name);
-    if (it != iconCache.end())
+    static std::map<std::string, int> icon_cache;
+    auto it = icon_cache.find(name);
+    if (it != icon_cache.end())
         return it->second;
-    int iconID = nvgCreateImageMem(ctx, 0, data, size);
-    if (iconID == 0)
+    int icon_id = nvgCreateImageMem(ctx, 0, data, size);
+    if (icon_id == 0)
         throw std::runtime_error("Unable to load resource data.");
-    iconCache[name] = iconID;
-    return iconID;
+    icon_cache[name] = icon_id;
+    return icon_id;
 }
 
 std::vector<std::pair<int, std::string>>
-loadImageDirectory(NVGcontext *ctx, const std::string &path) {
+load_image_directory(NVGcontext *ctx, const std::string &path) {
     std::vector<std::pair<int, std::string> > result;
 #if !defined(_WIN32)
     DIR *dp = opendir(path.c_str());
@@ -177,8 +277,8 @@ loadImageDirectory(NVGcontext *ctx, const std::string &path) {
         const char *fname = ep->d_name;
 #else
     WIN32_FIND_DATA ffd;
-    std::string searchPath = path + "/*.*";
-    HANDLE handle = FindFirstFileA(searchPath.c_str(), &ffd);
+    std::string search_path = path + "/*.*";
+    HANDLE handle = FindFirstFileA(search_path.c_str(), &ffd);
     if (handle == INVALID_HANDLE_VALUE)
         throw std::runtime_error("Could not open image directory!");
     do {
@@ -186,12 +286,12 @@ loadImageDirectory(NVGcontext *ctx, const std::string &path) {
 #endif
         if (strstr(fname, "png") == nullptr)
             continue;
-        std::string fullName = path + "/" + std::string(fname);
-        int img = nvgCreateImage(ctx, fullName.c_str(), 0);
+        std::string full_name = path + "/" + std::string(fname);
+        int img = nvgCreateImage(ctx, full_name.c_str(), 0);
         if (img == 0)
             throw std::runtime_error("Could not open image data!");
         result.push_back(
-            std::make_pair(img, fullName.substr(0, fullName.length() - 4)));
+            std::make_pair(img, full_name.substr(0, full_name.length() - 4)));
 #if !defined(_WIN32)
     }
     closedir(dp);
@@ -214,13 +314,15 @@ std::vector<std::string> file_dialog(const std::vector<std::pair<std::string, st
         throw std::invalid_argument("save and multiple must not both be true.");
     }
 
-#if defined(_WIN32)
-    OPENFILENAMEW ofn;
-    ZeroMemory(&ofn, sizeof(OPENFILENAMEW));
-    ofn.lStructSize = sizeof(OPENFILENAMEW);
-    wchar_t tmp[FILE_DIALOG_MAX_BUFFER];
+#if defined(EMSCRIPTEN)
+    throw std::runtime_error("Opening files is not supported when NanoGUI is compiled via Emscripten");
+#elif defined(_WIN32)
+    OPENFILENAME ofn;
+    ZeroMemory(&ofn, sizeof(OPENFILENAME));
+    ofn.lStructSize = sizeof(OPENFILENAME);
+    char tmp[FILE_DIALOG_MAX_BUFFER];
     ofn.lpstrFile = tmp;
-    ZeroMemory(tmp, sizeof(tmp));
+    ZeroMemory(tmp, FILE_DIALOG_MAX_BUFFER);
     ofn.nMaxFile = FILE_DIALOG_MAX_BUFFER;
     ofn.nFilterIndex = 1;
 
@@ -255,38 +357,25 @@ std::vector<std::string> file_dialog(const std::vector<std::pair<std::string, st
         filter.push_back('\0');
     }
     filter.push_back('\0');
-
-    int size = MultiByteToWideChar(CP_UTF8, 0, &filter[0], (int)filter.size(), NULL, 0);
-    std::wstring wfilter(size, 0);
-    MultiByteToWideChar(CP_UTF8, 0, &filter[0], (int)filter.size(), &wfilter[0], size);
-
-    ofn.lpstrFilter = wfilter.data();
+    ofn.lpstrFilter = filter.data();
 
     if (save) {
         ofn.Flags = OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_OVERWRITEPROMPT;
-        if (GetSaveFileNameW(&ofn) == FALSE)
+        if (GetSaveFileNameA(&ofn) == FALSE)
             return {};
     } else {
         ofn.Flags = OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST;
         if (multiple)
             ofn.Flags |= OFN_ALLOWMULTISELECT;
-        if (GetOpenFileNameW(&ofn) == FALSE)
+        if (GetOpenFileNameA(&ofn) == FALSE)
             return {};
     }
 
     size_t i = 0;
     std::vector<std::string> result;
     while (tmp[i] != '\0') {
-        std::string filename;
-        int tmpSize = (int)wcslen(&tmp[i]);
-        if (tmpSize > 0) {
-            int filenameSize = WideCharToMultiByte(CP_UTF8, 0, &tmp[i], tmpSize, NULL, 0, NULL, NULL);
-            filename.resize(filenameSize, 0);
-            WideCharToMultiByte(CP_UTF8, 0, &tmp[i], tmpSize, &filename[0], filenameSize, NULL, NULL);
-        }
-
-        result.emplace_back(filename);
-        i += tmpSize + 1;
+        result.emplace_back(&tmp[i]);
+        i += result.back().size() + 1;
     }
 
     if (result.size() > 1) {
@@ -339,12 +428,16 @@ std::vector<std::string> file_dialog(const std::vector<std::pair<std::string, st
 }
 #endif
 
-void Object::decRef(bool dealloc) const noexcept {
-    --m_refCount;
-    if (m_refCount == 0 && dealloc) {
+void Object::inc_ref() const {
+    m_ref_count++;
+}
+
+void Object::dec_ref(bool dealloc) const noexcept {
+    --m_ref_count;
+    if (m_ref_count == 0 && dealloc) {
         delete this;
-    } else if (m_refCount < 0) {
-        fprintf(stderr, "Internal error: Object reference count < 0!\n");
+    } else if (m_ref_count < 0) {
+        fprintf(stderr, "Internal error: %p: object reference count < 0!\n", this);
         abort();
     }
 }

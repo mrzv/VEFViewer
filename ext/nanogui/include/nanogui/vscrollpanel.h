@@ -27,24 +27,31 @@ class NANOGUI_EXPORT VScrollPanel : public Widget {
 public:
     VScrollPanel(Widget *parent);
 
-    /// Return the current scroll amount as a value between 0 and 1. 0 means scrolled to the top and 1 to the bottom.
-    float scroll() const { return mScroll; }
-    /// Set the scroll amount to a value between 0 and 1. 0 means scrolled to the top and 1 to the bottom.
-    void setScroll(float scroll) { mScroll = scroll; }
+    /**
+     * Return the current scroll amount as a value between 0 and 1. 0 means
+     * scrolled to the top and 1 to the bottom.
+     */
+    float scroll() const { return m_scroll; }
 
-    virtual void performLayout(NVGcontext *ctx) override;
-    virtual Vector2i preferredSize(NVGcontext *ctx) const override;
-    virtual bool mouseDragEvent(const Vector2i &p, const Vector2i &rel, int button, int modifiers) override;
-    virtual bool scrollEvent(const Vector2i &p, const Vector2f &rel) override;
+    /**
+     * Set the scroll amount to a value between 0 and 1. 0 means scrolled to
+     * the top and 1 to the bottom.
+     */
+    void set_scroll(float scroll) { m_scroll = scroll; }
+
+    virtual void perform_layout(NVGcontext *ctx) override;
+    virtual Vector2i preferred_size(NVGcontext *ctx) const override;
+    virtual bool mouse_button_event(const Vector2i &p, int button, bool down,
+                                    int modifiers) override;
+    virtual bool mouse_drag_event(const Vector2i &p, const Vector2i &rel,
+                                  int button, int modifiers) override;
+    virtual bool scroll_event(const Vector2i &p, const Vector2f &rel) override;
     virtual void draw(NVGcontext *ctx) override;
-    virtual void save(Serializer &s) const override;
-    virtual bool load(Serializer &s) override;
+
 protected:
-    int mChildPreferredHeight;
-    float mScroll;
-    bool mUpdateLayout;
-public:
-    EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+    int m_child_preferred_height;
+    float m_scroll;
+    bool m_update_layout;
 };
 
 NAMESPACE_END(nanogui)

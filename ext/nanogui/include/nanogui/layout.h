@@ -16,8 +16,9 @@
 #pragma once
 
 #include <nanogui/object.h>
-#include <cstdio>
+#include <nanogui/vector.h>
 #include <unordered_map>
+#include <vector>
 
 NAMESPACE_BEGIN(nanogui)
 
@@ -43,31 +44,30 @@ enum class Orientation {
 class NANOGUI_EXPORT Layout : public Object {
 public:
     /**
-     * Performs any and all resizing applicable.
+     * Performs applies all layout computations for the given widget.
      *
      * \param ctx
      *     The ``NanoVG`` context being used for drawing.
      *
      * \param widget
-     *     The Widget this layout is controlling sizing for.
+     *     The Widget whose child widgets will be positioned by the layout class..
      */
-    virtual void performLayout(NVGcontext *ctx, Widget *widget) const = 0;
+    virtual void perform_layout(NVGcontext *ctx, Widget *widget) const = 0;
 
     /**
-     * The preferred size for this layout.
+     * Compute the preferred size for a given layout and widget
      *
      * \param ctx
      *     The ``NanoVG`` context being used for drawing.
      *
      * \param widget
-     *     The Widget this layout's preferred size is considering.
+     *     Widget, whose preferred size should be computed
      *
      * \return
      *     The preferred size, accounting for things such as spacing, padding
      *     for icons, etc.
      */
-    virtual Vector2i preferredSize(NVGcontext *ctx, const Widget *widget) const = 0;
-
+    virtual Vector2i preferred_size(NVGcontext *ctx, const Widget *widget) const = 0;
 protected:
     /// Default destructor (exists for inheritance).
     virtual ~Layout() { }
@@ -103,48 +103,49 @@ public:
               int margin = 0, int spacing = 0);
 
     /// The Orientation this BoxLayout is using.
-    Orientation orientation() const { return mOrientation; }
+    Orientation orientation() const { return m_orientation; }
 
     /// Sets the Orientation of this BoxLayout.
-    void setOrientation(Orientation orientation) { mOrientation = orientation; }
+    void set_orientation(Orientation orientation) { m_orientation = orientation; }
 
     /// The Alignment of this BoxLayout.
-    Alignment alignment() const { return mAlignment; }
+    Alignment alignment() const { return m_alignment; }
 
     /// Sets the Alignment of this BoxLayout.
-    void setAlignment(Alignment alignment) { mAlignment = alignment; }
+    void set_alignment(Alignment alignment) { m_alignment = alignment; }
 
     /// The margin of this BoxLayout.
-    int margin() const { return mMargin; }
+    int margin() const { return m_margin; }
 
     /// Sets the margin of this BoxLayout.
-    void setMargin(int margin) { mMargin = margin; }
+    void set_margin(int margin) { m_margin = margin; }
 
     /// The spacing this BoxLayout is using to pad in between widgets.
-    int spacing() const { return mSpacing; }
+    int spacing() const { return m_spacing; }
 
     /// Sets the spacing of this BoxLayout.
-    void setSpacing(int spacing) { mSpacing = spacing; }
+    void set_spacing(int spacing) { m_spacing = spacing; }
 
     /* Implementation of the layout interface */
-    /// See \ref Layout::preferredSize.
-    virtual Vector2i preferredSize(NVGcontext *ctx, const Widget *widget) const override;
 
-    /// See \ref Layout::performLayout.
-    virtual void performLayout(NVGcontext *ctx, Widget *widget) const override;
+    /// See \ref Layout::preferred_size.
+    virtual Vector2i preferred_size(NVGcontext *ctx, const Widget *widget) const override;
+
+    /// See \ref Layout::perform_layout.
+    virtual void perform_layout(NVGcontext *ctx, Widget *widget) const override;
 
 protected:
     /// The Orientation of this BoxLayout.
-    Orientation mOrientation;
+    Orientation m_orientation;
 
     /// The Alignment of this BoxLayout.
-    Alignment mAlignment;
+    Alignment m_alignment;
 
-    /// The margin of this BoxLayout.
-    int mMargin;
+    /// The margin padding of this BoxLayout.
+    int m_margin;
 
     /// The spacing between widgets of this BoxLayout.
-    int mSpacing;
+    int m_spacing;
 };
 
 /**
@@ -170,60 +171,61 @@ public:
      * \param spacing
      *     The spacing between widgets added.
      *
-     * \param groupSpacing
+     * \param group_spacing
      *     The spacing between groups (groups are defined by each Label added).
      *
-     * \param groupIndent
+     * \param group_indent
      *     The amount to indent widgets in a group (underneath a Label).
      */
-    GroupLayout(int margin = 15, int spacing = 6, int groupSpacing = 14,
-                int groupIndent = 20)
-        : mMargin(margin), mSpacing(spacing), mGroupSpacing(groupSpacing),
-          mGroupIndent(groupIndent) {}
+    GroupLayout(int margin = 15, int spacing = 6, int group_spacing = 14,
+                int group_indent = 20)
+        : m_margin(margin), m_spacing(spacing), m_group_spacing(group_spacing),
+          m_group_indent(group_indent) {}
 
     /// The margin of this GroupLayout.
-    int margin() const { return mMargin; }
+    int margin() const { return m_margin; }
 
     /// Sets the margin of this GroupLayout.
-    void setMargin(int margin) { mMargin = margin; }
+    void set_margin(int margin) { m_margin = margin; }
 
     /// The spacing between widgets of this GroupLayout.
-    int spacing() const { return mSpacing; }
+    int spacing() const { return m_spacing; }
 
     /// Sets the spacing between widgets of this GroupLayout.
-    void setSpacing(int spacing) { mSpacing = spacing; }
+    void set_spacing(int spacing) { m_spacing = spacing; }
 
     /// The indent of widgets in a group (underneath a Label) of this GroupLayout.
-    int groupIndent() const { return mGroupIndent; }
+    int group_indent() const { return m_group_indent; }
 
     /// Sets the indent of widgets in a group (underneath a Label) of this GroupLayout.
-    void setGroupIndent(int groupIndent) { mGroupIndent = groupIndent; }
+    void set_group_indent(int group_indent) { m_group_indent = group_indent; }
 
     /// The spacing between groups of this GroupLayout.
-    int groupSpacing() const { return mGroupSpacing; }
+    int group_spacing() const { return m_group_spacing; }
 
     /// Sets the spacing between groups of this GroupLayout.
-    void setGroupSpacing(int groupSpacing) { mGroupSpacing = groupSpacing; }
+    void set_group_spacing(int group_spacing) { m_group_spacing = group_spacing; }
 
     /* Implementation of the layout interface */
-    /// See \ref Layout::preferredSize.
-    virtual Vector2i preferredSize(NVGcontext *ctx, const Widget *widget) const override;
 
-    /// See \ref Layout::performLayout.
-    virtual void performLayout(NVGcontext *ctx, Widget *widget) const override;
+    /// See \ref Layout::preferred_size.
+    virtual Vector2i preferred_size(NVGcontext *ctx, const Widget *widget) const override;
+
+    /// See \ref Layout::perform_layout.
+    virtual void perform_layout(NVGcontext *ctx, Widget *widget) const override;
 
 protected:
     /// The margin of this GroupLayout.
-    int mMargin;
+    int m_margin;
 
     /// The spacing between widgets of this GroupLayout.
-    int mSpacing;
+    int m_spacing;
 
     /// The spacing between groups of this GroupLayout.
-    int mGroupSpacing;
+    int m_group_spacing;
 
     /// The indent amount of a group under its defining Label of this GroupLayout.
-    int mGroupIndent;
+    int m_group_indent;
 };
 
 /**
@@ -260,95 +262,84 @@ public:
     GridLayout(Orientation orientation = Orientation::Horizontal, int resolution = 2,
                Alignment alignment = Alignment::Middle,
                int margin = 0, int spacing = 0)
-        : mOrientation(orientation), mResolution(resolution), mMargin(margin) {
-        mDefaultAlignment[0] = mDefaultAlignment[1] = alignment;
-        mSpacing = Vector2i::Constant(spacing);
+        : m_orientation(orientation), m_resolution(resolution), m_margin(margin) {
+        m_default_alignment[0] = m_default_alignment[1] = alignment;
+        m_spacing = Vector2i(spacing);
     }
 
     /// The Orientation of this GridLayout.
-    Orientation orientation() const { return mOrientation; }
+    Orientation orientation() const { return m_orientation; }
 
     /// Sets the Orientation of this GridLayout.
-    void setOrientation(Orientation orientation) {
-        mOrientation = orientation;
+    void set_orientation(Orientation orientation) {
+        m_orientation = orientation;
     }
 
     /// The number of rows or columns (depending on the Orientation) of this GridLayout.
-    int resolution() const { return mResolution; }
-
+    int resolution() const { return m_resolution; }
     /// Sets the number of rows or columns (depending on the Orientation) of this GridLayout.
-    void setResolution(int resolution) { mResolution = resolution; }
+    void set_resolution(int resolution) { m_resolution = resolution; }
 
     /// The spacing at the specified axis (row or column number, depending on the Orientation).
-    int spacing(int axis) const { return mSpacing[axis]; }
-
+    int spacing(int axis) const { return m_spacing[axis]; }
     /// Sets the spacing for a specific axis.
-    void setSpacing(int axis, int spacing) { mSpacing[axis] = spacing; }
-
+    void set_spacing(int axis, int spacing) { m_spacing[axis] = spacing; }
     /// Sets the spacing for all axes.
-    void setSpacing(int spacing) { mSpacing[0] = mSpacing[1] = spacing; }
+    void set_spacing(int spacing) { m_spacing[0] = m_spacing[1] = spacing; }
 
     /// The margin around this GridLayout.
-    int margin() const { return mMargin; }
-
+    int margin() const { return m_margin; }
     /// Sets the margin of this GridLayout.
-    void setMargin(int margin) { mMargin = margin; }
+    void set_margin(int margin) { m_margin = margin; }
 
     /**
      * The Alignment of the specified axis (row or column number, depending on
      * the Orientation) at the specified index of that row or column.
      */
     Alignment alignment(int axis, int item) const {
-        if (item < (int) mAlignment[axis].size())
-            return mAlignment[axis][item];
+        if (item < (int) m_alignment[axis].size())
+            return m_alignment[axis][item];
         else
-            return mDefaultAlignment[axis];
+            return m_default_alignment[axis];
     }
 
     /// Sets the Alignment of the columns.
-    void setColAlignment(Alignment value) { mDefaultAlignment[0] = value; }
+    void set_col_alignment(Alignment value) { m_default_alignment[0] = value; }
 
     /// Sets the Alignment of the rows.
-    void setRowAlignment(Alignment value) { mDefaultAlignment[1] = value; }
+    void set_row_alignment(Alignment value) { m_default_alignment[1] = value; }
 
     /// Use this to set variable Alignment for columns.
-    void setColAlignment(const std::vector<Alignment> &value) { mAlignment[0] = value; }
+    void set_col_alignment(const std::vector<Alignment> &value) { m_alignment[0] = value; }
 
     /// Use this to set variable Alignment for rows.
-    void setRowAlignment(const std::vector<Alignment> &value) { mAlignment[1] = value; }
+    void set_row_alignment(const std::vector<Alignment> &value) { m_alignment[1] = value; }
 
     /* Implementation of the layout interface */
-    /// See \ref Layout::preferredSize.
-    virtual Vector2i preferredSize(NVGcontext *ctx, const Widget *widget) const override;
+    /// See \ref Layout::preferred_size.
+    virtual Vector2i preferred_size(NVGcontext *ctx, const Widget *widget) const override;
 
-    /// See \ref Layout::performLayout.
-    virtual void performLayout(NVGcontext *ctx, Widget *widget) const override;
-
-protected:
-    /// Compute the maximum row and column sizes
-    void computeLayout(NVGcontext *ctx, const Widget *widget,
-                       std::vector<int> *grid) const;
+    /// See \ref Layout::perform_layout.
+    virtual void perform_layout(NVGcontext *ctx, Widget *widget) const override;
 
 protected:
-    /// The Orientation defining this GridLayout.
-    Orientation mOrientation;
+    // Compute the maximum row and column sizes
+    void compute_layout(NVGcontext *ctx, const Widget *widget,
+                        std::vector<int> *grid) const;
 
-    /// The default Alignment for this GridLayout.
-    Alignment mDefaultAlignment[2];
-
-    /// The actual Alignment being used.
-    std::vector<Alignment> mAlignment[2];
-
+protected:
+    /// The Orientation of the GridLayout.
+    Orientation m_orientation;
+    /// The default Alignment of the GridLayout.
+    Alignment m_default_alignment[2];
+    /// The actual Alignment being used for each column/row
+    std::vector<Alignment> m_alignment[2];
     /// The number of rows or columns before starting a new one, depending on the Orientation.
-    int mResolution;
-
+    int m_resolution;
     /// The spacing used for each dimension.
-    Vector2i mSpacing;
-
+    Vector2i m_spacing;
     /// The margin around this GridLayout.
-    int mMargin;
-public:
-    EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+    int m_margin;
 };
 
 /**
@@ -367,10 +358,10 @@ public:
  * \rst
  * .. code-block:: cpp
  *
- *    using AdvancedGridLayout::Anchor;
+ *    using Anchor = AdvancedGridLayout::Anchor;
  *    Label *label = new Label(window, "A label");
  *    // Add a centered label at grid position (1, 5), which spans two horizontal cells
- *    layout->setAnchor(label, Anchor(1, 5, 2, 1, Alignment::Middle, Alignment::Middle));
+ *    layout->set_anchor(label, Anchor(1, 5, 2, 1, Alignment::Middle, Alignment::Middle));
  *
  * \endrst
  *
@@ -430,70 +421,70 @@ public:
     AdvancedGridLayout(const std::vector<int> &cols = {}, const std::vector<int> &rows = {}, int margin = 0);
 
     /// The margin of this AdvancedGridLayout.
-    int margin() const { return mMargin; }
-
+    int margin() const { return m_margin; }
     /// Sets the margin of this AdvancedGridLayout.
-    void setMargin(int margin) { mMargin = margin; }
+    void set_margin(int margin) { m_margin = margin; }
 
     /// Return the number of cols
-    int colCount() const { return (int) mCols.size(); }
+    int col_count() const { return (int) m_cols.size(); }
 
     /// Return the number of rows
-    int rowCount() const { return (int) mRows.size(); }
+    int row_count() const { return (int) m_rows.size(); }
 
     /// Append a row of the given size (and stretch factor)
-    void appendRow(int size, float stretch = 0.f) { mRows.push_back(size); mRowStretch.push_back(stretch); };
+    void append_row(int size, float stretch = 0.f) { m_rows.push_back(size); m_row_stretch.push_back(stretch); };
 
     /// Append a column of the given size (and stretch factor)
-    void appendCol(int size, float stretch = 0.f) { mCols.push_back(size); mColStretch.push_back(stretch); };
+    void append_col(int size, float stretch = 0.f) { m_cols.push_back(size); m_col_stretch.push_back(stretch); };
 
     /// Set the stretch factor of a given row
-    void setRowStretch(int index, float stretch) { mRowStretch.at(index) = stretch; }
+    void set_row_stretch(int index, float stretch) { m_row_stretch.at(index) = stretch; }
 
     /// Set the stretch factor of a given column
-    void setColStretch(int index, float stretch) { mColStretch.at(index) = stretch; }
+    void set_col_stretch(int index, float stretch) { m_col_stretch.at(index) = stretch; }
 
     /// Specify the anchor data structure for a given widget
-    void setAnchor(const Widget *widget, const Anchor &anchor) { mAnchor[widget] = anchor; }
+    void set_anchor(const Widget *widget, const Anchor &anchor) { m_anchor[widget] = anchor; }
 
     /// Retrieve the anchor data structure for a given widget
     Anchor anchor(const Widget *widget) const {
-        auto it = mAnchor.find(widget);
-        if (it == mAnchor.end())
+        auto it = m_anchor.find(widget);
+        if (it == m_anchor.end())
             throw std::runtime_error("Widget was not registered with the grid layout!");
         return it->second;
     }
 
     /* Implementation of the layout interface */
-    /// See \ref Layout::preferredSize.
-    virtual Vector2i preferredSize(NVGcontext *ctx, const Widget *widget) const override;
 
-    /// See \ref Layout::performLayout.
-    virtual void performLayout(NVGcontext *ctx, Widget *widget) const override;
+    /// See \ref Layout::preferred_size.
+    virtual Vector2i preferred_size(NVGcontext *ctx, const Widget *widget) const override;
+
+    /// See \ref Layout::perform_layout.
+    virtual void perform_layout(NVGcontext *ctx, Widget *widget) const override;
 
 protected:
-    /// Computes the layout
-    void computeLayout(NVGcontext *ctx, const Widget *widget,
-                       std::vector<int> *grid) const;
+    // Compute the maximum row and column sizes
+    void compute_layout(NVGcontext *ctx, const Widget *widget,
+                        std::vector<int> *grid) const;
 
 protected:
     /// The columns of this AdvancedGridLayout.
-    std::vector<int> mCols;
+    std::vector<int> m_cols;
 
     /// The rows of this AdvancedGridLayout.
-    std::vector<int> mRows;
+    std::vector<int> m_rows;
 
     /// The stretch for each column of this AdvancedGridLayout.
-    std::vector<float> mColStretch;
+    std::vector<float> m_col_stretch;
 
     /// The stretch for each row of this AdvancedGridLayout.
-    std::vector<float> mRowStretch;
+    std::vector<float> m_row_stretch;
 
     /// The mapping of widgets to their specified anchor points.
-    std::unordered_map<const Widget *, Anchor> mAnchor;
+    std::unordered_map<const Widget *, Anchor> m_anchor;
 
     /// The margin around this AdvancedGridLayout.
-    int mMargin;
+    int m_margin;
 };
 
 NAMESPACE_END(nanogui)

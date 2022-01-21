@@ -36,56 +36,49 @@ public:
      * long descriptive labels for each item
      */
     ComboBox(Widget *parent, const std::vector<std::string> &items,
-             const std::vector<std::string> &itemsShort);
-
-    /// The callback to execute for this ComboBox.
-    std::function<void(int)> callback() const { return mCallback; }
-
-    /// Sets the callback to execute for this ComboBox.
-    void setCallback(const std::function<void(int)> &callback) { mCallback = callback; }
+             const std::vector<std::string> &items_short);
 
     /// The current index this ComboBox has selected.
-    int selectedIndex() const { return mSelectedIndex; }
+    int selected_index() const { return m_selected_index; }
 
     /// Sets the current index this ComboBox has selected.
-    void setSelectedIndex(int idx);
+    void set_selected_index(int idx);
+
+    /// The callback to execute for this ComboBox.
+    std::function<void(int)> callback() const { return m_callback; }
+
+    /// Sets the callback to execute for this ComboBox.
+    void set_callback(const std::function<void(int)> &callback) { m_callback = callback; }
 
     /// Sets the items for this ComboBox, providing both short and long descriptive lables for each item.
-    void setItems(const std::vector<std::string> &items, const std::vector<std::string> &itemsShort);
-
+    void set_items(const std::vector<std::string> &items, const std::vector<std::string> &items_short);
     /// Sets the items for this ComboBox.
-    void setItems(const std::vector<std::string> &items) { setItems(items, items); }
-
+    void set_items(const std::vector<std::string> &items) { set_items(items, items); }
     /// The items associated with this ComboBox.
-    const std::vector<std::string> &items() const { return mItems; }
-
+    const std::vector<std::string> &items() const { return m_items; }
     /// The short descriptions associated with this ComboBox.
-    const std::vector<std::string> &itemsShort() const { return mItemsShort; }
+    const std::vector<std::string> &items_short() const { return m_items_short; }
 
     /// Handles mouse scrolling events for this ComboBox.
-    virtual bool scrollEvent(const Vector2i &p, const Vector2f &rel) override;
-
-    /// Saves the state of this ComboBox to the specified Serializer.
-    virtual void save(Serializer &s) const override;
-
-    /// Sets the state of this ComboBox from the specified Serializer.
-    virtual bool load(Serializer &s) override;
-
+    virtual bool scroll_event(const Vector2i &p, const Vector2f &rel) override;
 protected:
+    /// Scroll panel used to store the combo box contents
+    VScrollPanel *m_scroll = nullptr;
+
+    /// Container containing the buttons
+    Widget *m_container = nullptr;
+
     /// The items associated with this ComboBox.
-    std::vector<std::string> mItems;
+    std::vector<std::string> m_items;
 
     /// The short descriptions of items associated with this ComboBox.
-    std::vector<std::string> mItemsShort;
+    std::vector<std::string> m_items_short;
 
     /// The callback for this ComboBox.
-    std::function<void(int)> mCallback;
+    std::function<void(int)> m_callback;
 
     /// The current index this ComboBox has selected.
-    int mSelectedIndex;
-
-public:
-    EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+    int m_selected_index;
 };
 
 NAMESPACE_END(nanogui)

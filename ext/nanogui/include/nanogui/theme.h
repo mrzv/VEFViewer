@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include <nanogui/common.h>
+#include <nanogui/vector.h>
 #include <nanogui/object.h>
 
 NAMESPACE_BEGIN(nanogui)
@@ -32,203 +32,198 @@ public:
 
     /* Fonts */
     /// The standard font face (default: ``"sans"`` from ``resources/roboto_regular.ttf``).
-    int mFontNormal;
+    int m_font_sans_regular;
     /// The bold font face (default: ``"sans-bold"`` from ``resources/roboto_regular.ttf``).
-    int mFontBold;
+    int m_font_sans_bold;
     /// The icon font face (default: ``"icons"`` from ``resources/entypo.ttf``).
-    int mFontIcons;
+    int m_font_icons;
+    /// The monospace font face (default: ``"mono"`` from ``resources/inconsolata_regular.ttf``).
+    int m_font_mono_regular;
     /**
      * The amount of scaling that is applied to each icon to fit the size of
      * NanoGUI widgets.  The default value is ``0.77f``, setting to e.g. higher
      * than ``1.0f`` is generally discouraged.
      */
-    float mIconScale;
+    float m_icon_scale;
 
     /* Spacing-related parameters */
     /// The font size for all widgets other than buttons and textboxes (default: `` 16``).
-    int mStandardFontSize;
+    int m_standard_font_size;
     /// The font size for buttons (default: ``20``).
-    int mButtonFontSize;
+    int m_button_font_size;
     /// The font size for text boxes (default: ``20``).
-    int mTextBoxFontSize;
+    int m_text_box_font_size;
     /// Rounding radius for Window widget corners (default: ``2``).
-    int mWindowCornerRadius;
+    int m_window_corner_radius;
     /// Default size of Window widget titles (default: ``30``).
-    int mWindowHeaderHeight;
+    int m_window_header_height;
     /// Size of drop shadow rendered behind the Window widgets (default: ``10``).
-    int mWindowDropShadowSize;
+    int m_window_drop_shadow_size;
     /// Rounding radius for Button (and derived types) widgets (default: ``2``).
-    int mButtonCornerRadius;
-    /// The border width for TabHeader widgets (default: ``0.75f``).
-    float mTabBorderWidth;
-    /// The inner margin on a TabHeader widget (default: ``5``).
-    int mTabInnerMargin;
-    /// The minimum size for buttons on a TabHeader widget (default: ``20``).
-    int mTabMinButtonWidth;
-    /// The maximum size for buttons on a TabHeader widget (default: ``160``).
-    int mTabMaxButtonWidth;
-    /// Used to help specify what lies "in bound" for a TabHeader widget (default: ``20``).
-    int mTabControlWidth;
-    /// The amount of horizontal padding for a TabHeader widget (default: ``10``).
-    int mTabButtonHorizontalPadding;
-    /// The amount of vertical padding for a TabHeader widget (default: ``2``).
-    int mTabButtonVerticalPadding;
+    int m_button_corner_radius;
+    /// The border width for Tab_header widgets (default: ``0.75f``).
+    float m_tab_border_width;
+    /// The inner margin on a Tab_header widget (default: ``5``).
+    int m_tab_inner_margin;
+    /// The minimum size for buttons on a Tab_header widget (default: ``20``).
+    int m_tab_min_button_width;
+    /// The maximum size for buttons on a Tab_header widget (default: ``160``).
+    int m_tab_max_button_width;
+    /// Used to help specify what lies "in bound" for a Tab_header widget (default: ``20``).
+    int m_tab_control_width;
+    /// The amount of horizontal padding for a Tab_header widget (default: ``10``).
+    int m_tab_button_horizontal_padding;
+    /// The amount of vertical padding for a Tab_header widget (default: ``2``).
+    int m_tab_button_vertical_padding;
 
     /* Generic colors */
     /**
      * The color of the drop shadow drawn behind widgets
      * (default: intensity=``0``, alpha=``128``; see \ref nanogui::Color::Color(int,int)).
      */
-    Color mDropShadow;
+    Color m_drop_shadow;
     /**
      * The transparency color
      * (default: intensity=``0``, alpha=``0``; see \ref nanogui::Color::Color(int,int)).
      */
-    Color mTransparent;
+    Color m_transparent;
     /**
      * The dark border color
      * (default: intensity=``29``, alpha=``255``; see \ref nanogui::Color::Color(int,int)).
      */
-    Color mBorderDark;
+    Color m_border_dark;
     /**
      * The light border color
      * (default: intensity=``92``, alpha=``255``; see \ref nanogui::Color::Color(int,int)).
      */
-    Color mBorderLight;
+    Color m_border_light;
     /**
      * The medium border color
      * (default: intensity=``35``, alpha=``255``; see \ref nanogui::Color::Color(int,int)).
      */
-    Color mBorderMedium;
+    Color m_border_medium;
     /**
      * The text color
      * (default: intensity=``255``, alpha=``160``; see \ref nanogui::Color::Color(int,int)).
      */
-    Color mTextColor;
+    Color m_text_color;
     /**
      * The disable dtext color
      * (default: intensity=``255``, alpha=``80``; see \ref nanogui::Color::Color(int,int)).
      */
-    Color mDisabledTextColor;
+    Color m_disabled_text_color;
     /**
      * The text shadow color
      * (default: intensity=``0``, alpha=``160``; see \ref nanogui::Color::Color(int,int)).
      */
-    Color mTextColorShadow;
-    /// The icon color (default: \ref nanogui::Theme::mTextColor).
-    Color mIconColor;
+    Color m_text_color_shadow;
+    /// The icon color (default: \ref nanogui::Theme::m_text_color).
+    Color m_icon_color;
 
     /* Button colors */
     /**
      * The top gradient color for buttons in focus
      * (default: intensity=``64``, alpha=``255``; see \ref nanogui::Color::Color(int,int)).
      */
-    Color mButtonGradientTopFocused;
+    Color m_button_gradient_top_focused;
     /**
      * The bottom gradient color for buttons in focus
      * (default: intensity=``48``, alpha=``255``; see \ref nanogui::Color::Color(int,int)).
      */
-    Color mButtonGradientBotFocused;
+    Color m_button_gradient_bot_focused;
     /**
      * The top gradient color for buttons not in focus
      * (default: intensity=``74``, alpha=``255``; see \ref nanogui::Color::Color(int,int)).
      */
-    Color mButtonGradientTopUnfocused;
+    Color m_button_gradient_top_unfocused;
     /**
      * The bottom gradient color for buttons not in focus
      * (default: intensity=``58``, alpha=``255``; see \ref nanogui::Color::Color(int,int)).
      */
-    Color mButtonGradientBotUnfocused;
+    Color m_button_gradient_bot_unfocused;
     /**
      * The top gradient color for buttons currently pushed
      * (default: intensity=``41``, alpha=``255``; see \ref nanogui::Color::Color(int,int)).
      */
-    Color mButtonGradientTopPushed;
+    Color m_button_gradient_top_pushed;
     /**
      * The bottom gradient color for buttons currently pushed
      * (default: intensity=``29``, alpha=``255``; see \ref nanogui::Color::Color(int,int)).
      */
-    Color mButtonGradientBotPushed;
+    Color m_button_gradient_bot_pushed;
 
     /* Window colors */
     /**
      * The fill color for a Window that is not in focus
      * (default: intensity=``43``, alpha=``230``; see \ref nanogui::Color::Color(int,int)).
      */
-    Color mWindowFillUnfocused;
+    Color m_window_fill_unfocused;
     /**
      * The fill color for a Window that is in focus
      * (default: intensity=``45``, alpha=``230``; see \ref nanogui::Color::Color(int,int)).
      */
-    Color mWindowFillFocused;
+    Color m_window_fill_focused;
     /**
      * The title color for a Window that is not in focus
      * (default: intensity=``220``, alpha=``160``; see \ref nanogui::Color::Color(int,int)).
      */
-    Color mWindowTitleUnfocused;
+    Color m_window_title_unfocused;
     /**
      * The title color for a Window that is in focus
      * (default: intensity=``255``, alpha=``190``; see \ref nanogui::Color::Color(int,int)).
      */
-    Color mWindowTitleFocused;
+    Color m_window_title_focused;
 
     /**
      * The top gradient color for Window headings
-     * (default: \ref nanogui::Theme::mButtonGradientTopUnfocused).
+     * (default: \ref nanogui::Theme::m_button_gradient_top_unfocused).
      */
-    Color mWindowHeaderGradientTop;
+    Color m_window_header_gradient_top;
     /**
      * The bottom gradient color for Window headings
-     * (default: \ref nanogui::Theme::mButtonGradientBotUnfocused).
+     * (default: \ref nanogui::Theme::m_button_gradient_bot_unfocused).
      */
-    Color mWindowHeaderGradientBot;
-    /// The Window header top separation color (default: \ref nanogui::Theme::mBorderLight).
-    Color mWindowHeaderSepTop;
-    /// The Window header bottom separation color (default: \ref nanogui::Theme::mBorderDark).
-    Color mWindowHeaderSepBot;
+    Color m_window_header_gradient_bot;
+    /// The Window header top separation color (default: \ref nanogui::Theme::m_border_light).
+    Color m_window_header_sep_top;
+    /// The Window header bottom separation color (default: \ref nanogui::Theme::m_border_dark).
+    Color m_window_header_sep_bot;
 
     /**
      * The popup window color
      * (default: intensity=``50``, alpha=``255``; see \ref nanogui::Color::Color(int,int))).
      */
-    Color mWindowPopup;
+    Color m_window_popup;
     /**
      * The transparent popup window color
      * (default: intensity=``50``, alpha=``0``; see \ref nanogui::Color::Color(int,int))).
      */
-    Color mWindowPopupTransparent;
+    Color m_window_popup_transparent;
 
-    /// Icon to use for CheckBox widgets (default: ``ENTYPO_ICON_CHECK``).
-    int mCheckBoxIcon;
-    /// Icon to use for informational MessageDialog widgets (default: ``ENTYPO_ICON_INFO_WITH_CIRCLE``).
-    int mMessageInformationIcon;
-    /// Icon to use for interrogative MessageDialog widgets (default: ``ENTYPO_ICON_HELP_WITH_CIRCLE``).
-    int mMessageQuestionIcon;
-    /// Icon to use for warning MessageDialog widgets (default: ``ENTYPO_ICON_WARNING``).
-    int mMessageWarningIcon;
-    /// Icon to use on MessageDialog alt button (default: ``ENTYPO_ICON_CIRCLE_WITH_CROSS``).
-    int mMessageAltButtonIcon;
-    /// Icon to use on MessageDialog primary button (default: ``ENTYPO_ICON_CHECK``).
-    int mMessagePrimaryButtonIcon;
-    /// Icon to use for PopupButton widgets opening to the right (default: ``ENTYPO_ICON_CHEVRON_RIGHT``).
-    int mPopupChevronRightIcon;
-    /// Icon to use for PopupButton widgets opening to the left (default: ``ENTYPO_ICON_CHEVRON_LEFT``).
-    int mPopupChevronLeftIcon;
-    /// Icon to indicate hidden tabs to the left on a TabHeader (default: ``ENTYPO_ICON_ARROW_BOLD_LEFT``).
-    int mTabHeaderLeftIcon;
-    /// Icon to indicate hidden tabs to the right on a TabHeader (default: ``ENTYPO_ICON_ARROW_BOLD_RIGHT``).
-    int mTabHeaderRightIcon;
-    /// Icon to use when a TextBox has an up toggle (e.g. IntBox) (default: ``ENTYPO_ICON_CHEVRON_UP``).
-    int mTextBoxUpIcon;
-    /// Icon to use when a TextBox has a down toggle (e.g. IntBox) (default: ``ENTYPO_ICON_CHEVRON_DOWN``).
-    int mTextBoxDownIcon;
+    /// Icon to use for check box widgets (default: ``FA_CHECK``).
+    int m_check_box_icon;
+    /// Icon to use for informational message dialog widgets (default: ``FA_INFO_CIRCLE``).
+    int m_message_information_icon;
+    /// Icon to use for interrogative message dialog widgets (default: ``FA_QUESTION_CIRCLE``).
+    int m_message_question_icon;
+    /// Icon to use for warning message dialog widgets (default: ``FA_EXCLAMATION_TRINAGLE``).
+    int m_message_warning_icon;
+    /// Icon to use on message dialog alt button (default: ``FA_CIRCLE_WITH_CROSS``).
+    int m_message_alt_button_icon;
+    /// Icon to use on message_dialog primary button (default: ``FA_CHECK``).
+    int m_message_primary_button_icon;
+    /// Icon to use for Popup_button widgets opening to the right (default: ``FA_CHEVRON_RIGHT``).
+    int m_popup_chevron_right_icon;
+    /// Icon to use for Popup_button widgets opening to the left (default: ``FA_CHEVRON_LEFT``).
+    int m_popup_chevron_left_icon;
+    /// Icon to use when a text box has an up toggle (e.g. IntBox) (default: ``FA_CHEVRON_UP``).
+    int m_text_box_up_icon;
+    /// Icon to use when a text box has a down toggle (e.g. IntBox) (default: ``FA_CHEVRON_DOWN``).
+    int m_text_box_down_icon;
 
 protected:
     /// Default destructor does nothing; allows for inheritance.
     virtual ~Theme() { };
-
-public:
-    EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 };
 
 NAMESPACE_END(nanogui)
