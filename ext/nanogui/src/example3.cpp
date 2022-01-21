@@ -1,7 +1,7 @@
 /*
     src/example3.cpp -- C++ version of an example application that shows
     how to use nanogui in an application with an already created and managed
-    glfw context.
+    GLFW context.
 
     NanoGUI was developed by Wenzel Jakob <wenzel.jakob@epfl.ch>.
     The widget drawing code is based on the NanoVG demo application
@@ -13,22 +13,24 @@
 
 // GLFW
 //
-#if defined(NANOGUI_GLAD)
-    #if defined(NANOGUI_SHARED) && !defined(GLAD_GLAPI_EXPORT)
-        #define GLAD_GLAPI_EXPORT
-    #endif
-
-    #include <glad/glad.h>
-#else
-    #if defined(__APPLE__)
-        #define GLFW_INCLUDE_GLCOREARB
-    #else
-        #define GL_GLEXT_PROTOTYPES
-    #endif
+#if defined(NANOGUI_USE_OPENGL)
+#  if defined(NANOGUI_GLAD)
+#    if defined(NANOGUI_SHARED) && !defined(GLAD_GLAPI_EXPORT)
+#      define GLAD_GLAPI_EXPORT
+#    endif
+#    include <glad/glad.h>
+#  else
+#    if defined(__APPLE__)
+#      define GLFW_INCLUDE_GLCOREARB
+#    else
+#      define GL_GLEXT_PROTOTYPES
+#    endif
+#  endif
+#elif defined(NANOGUI_USE_GLES)
+#  define GLFW_INCLUDE_ES2
 #endif
 
 #include <GLFW/glfw3.h>
-
 #include <nanogui/nanogui.h>
 #include <iostream>
 
@@ -51,15 +53,25 @@ Color colval(0.5f, 0.5f, 0.7f, 1.f);
 Screen *screen = nullptr;
 
 int main(int /* argc */, char ** /* argv */) {
-
     glfwInit();
-
     glfwSetTime(0);
 
+#if defined(NANOGUI_USE_OPENGL)
+    glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_API);
+
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 2);
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+#elif defined(NANOGUI_USE_GLES)
+    glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_API);
+
+    glfwWindowHint(GLFW_CONTEXT_CREATION_API, GLFW_EGL_CONTEXT_API);
+#elif defined(NANOGUI_USE_METAL)
+    glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+
+    metal_init();
+#endif
 
     glfwWindowHint(GLFW_SAMPLES, 0);
     glfwWindowHint(GLFW_RED_BITS, 8);
@@ -71,7 +83,7 @@ int main(int /* argc */, char ** /* argv */) {
     glfwWindowHint(GLFW_RESIZABLE, GL_TRUE);
 
     // Create a GLFWwindow object
-    GLFWwindow* window = glfwCreateWindow(800, 800, "example3", nullptr, nullptr);
+    GLFWwindow* window = glfwCreateWindow(500, 700, "example3", nullptr, nullptr);
     if (window == nullptr) {
         std::cout << "Failed to create GLFW window" << std::endl;
         glfwTerminate();
@@ -85,89 +97,84 @@ int main(int /* argc */, char ** /* argv */) {
     glGetError(); // pull and ignore unhandled errors like GL_INVALID_ENUM
 #endif
 
-    glClearColor(0.2f, 0.25f, 0.3f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-
     // Create a nanogui screen and pass the glfw pointer to initialize
     screen = new Screen();
     screen->initialize(window, true);
 
+#if defined(NANOGUI_USE_OPENGL) || defined(NANOGUI_USE_GLES)
     int width, height;
     glfwGetFramebufferSize(window, &width, &height);
     glViewport(0, 0, width, height);
     glfwSwapInterval(0);
     glfwSwapBuffers(window);
+#endif
 
     // Create nanogui gui
     bool enabled = true;
     FormHelper *gui = new FormHelper(screen);
-    ref<Window> nanoguiWindow = gui->addWindow(Eigen::Vector2i(10, 10), "Form helper example");
-    gui->addGroup("Basic types");
-    gui->addVariable("bool", bvar)->setTooltip("Test tooltip.");
-    gui->addVariable("string", strval);
+    ref<Window> nanogui_window = gui->add_window(Vector2i(10, 10), "Form helper example");
+    gui->add_group("Basic types");
+    gui->add_variable("bool", bvar)->set_tooltip("Test tooltip.");
+    gui->add_variable("string", strval);
 
-    gui->addGroup("Validating fields");
-    gui->addVariable("int", ivar)->setSpinnable(true);
-    gui->addVariable("float", fvar)->setTooltip("Test.");
-    gui->addVariable("double", dvar)->setSpinnable(true);
+    gui->add_group("Validating fields");
+    gui->add_variable("int", ivar)->set_spinnable(true);
+    gui->add_variable("float", fvar)->set_tooltip("Test.");
+    gui->add_variable("double", dvar)->set_spinnable(true);
 
-    gui->addGroup("Complex types");
-    gui->addVariable("Enumeration", enumval, enabled)->setItems({ "Item 1", "Item 2", "Item 3" });
-    gui->addVariable("Color", colval)
-       ->setFinalCallback([](const Color &c) {
-             std::cout << "ColorPicker Final Callback: ["
-                       << c.r() << ", "
-                       << c.g() << ", "
-                       << c.b() << ", "
-                       << c.w() << "]" << std::endl;
-         });
+    gui->add_group("Complex types");
+    gui->add_variable("Enumeration", enumval, enabled)->set_items({ "Item 1", "Item 2", "Item 3" });
+    gui->add_variable("Color", colval);
 
-    gui->addGroup("Other widgets");
-    gui->addButton("A button", []() { std::cout << "Button pressed." << std::endl; })->setTooltip("Testing a much longer tooltip, that will wrap around to new lines multiple times.");;
+    gui->add_group("Other widgets");
+    gui->add_button("A button", []() { std::cout << "Button pressed." << std::endl; })
+       ->set_tooltip("Testing a much longer tooltip, that will wrap around to new lines multiple times.");;
 
-    screen->setVisible(true);
-    screen->performLayout();
-    nanoguiWindow->center();
+    screen->set_visible(true);
+    screen->perform_layout();
+    nanogui_window->center();
+    screen->clear();
+    screen->draw_all();
 
     glfwSetCursorPosCallback(window,
             [](GLFWwindow *, double x, double y) {
-            screen->cursorPosCallbackEvent(x, y);
+            screen->cursor_pos_callback_event(x, y);
         }
     );
 
     glfwSetMouseButtonCallback(window,
         [](GLFWwindow *, int button, int action, int modifiers) {
-            screen->mouseButtonCallbackEvent(button, action, modifiers);
+            screen->mouse_button_callback_event(button, action, modifiers);
         }
     );
 
     glfwSetKeyCallback(window,
         [](GLFWwindow *, int key, int scancode, int action, int mods) {
-            screen->keyCallbackEvent(key, scancode, action, mods);
+            screen->key_callback_event(key, scancode, action, mods);
         }
     );
 
     glfwSetCharCallback(window,
         [](GLFWwindow *, unsigned int codepoint) {
-            screen->charCallbackEvent(codepoint);
+            screen->char_callback_event(codepoint);
         }
     );
 
     glfwSetDropCallback(window,
         [](GLFWwindow *, int count, const char **filenames) {
-            screen->dropCallbackEvent(count, filenames);
+            screen->drop_callback_event(count, filenames);
         }
     );
 
     glfwSetScrollCallback(window,
         [](GLFWwindow *, double x, double y) {
-            screen->scrollCallbackEvent(x, y);
+            screen->scroll_callback_event(x, y);
        }
     );
 
     glfwSetFramebufferSizeCallback(window,
         [](GLFWwindow *, int width, int height) {
-            screen->resizeCallbackEvent(width, height);
+            screen->resize_callback_event(width, height);
         }
     );
 
@@ -176,18 +183,31 @@ int main(int /* argc */, char ** /* argv */) {
         // Check if any events have been activated (key pressed, mouse moved etc.) and call corresponding response functions
         glfwPollEvents();
 
-        glClearColor(0.2f, 0.25f, 0.3f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
+#if defined(NANOGUI_USE_METAL)
+        // Important to periodically free memory used up by Metal command queues, etc.
+        void *pool = autorelease_init();
+#endif
 
         // Draw nanogui
-        screen->drawContents();
-        screen->drawWidgets();
+        screen->draw_setup();
+        screen->clear(); // glClear
+        screen->draw_contents();
+        screen->draw_widgets();
+        screen->draw_teardown();
+
+#if defined(NANOGUI_USE_METAL)
+        autorelease_release(pool);
+#endif
 
         glfwSwapBuffers(window);
     }
 
     // Terminate GLFW, clearing any resources allocated by GLFW.
     glfwTerminate();
+
+#if defined(NANOGUI_USE_METAL)
+    metal_shutdown();
+#endif
 
     return 0;
 }

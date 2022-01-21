@@ -26,10 +26,11 @@ class NANOGUI_EXPORT Button : public Widget {
 public:
     /// Flags to specify the button behavior (can be combined with binary OR)
     enum Flags {
-        NormalButton = (1 << 0), ///< A normal Button.
-        RadioButton  = (1 << 1), ///< A radio Button.
-        ToggleButton = (1 << 2), ///< A toggle Button.
-        PopupButton  = (1 << 3)  ///< A popup Button.
+        NormalButton = (1 << 0), ///< A normal button.
+        RadioButton  = (1 << 1), ///< A radio button.
+        ToggleButton = (1 << 2), ///< A toggle button.
+        PopupButton  = (1 << 3), ///< A popup button.
+        MenuButton   = (1 << 4)  ///< A menu button.
     };
 
     /// The available icon positions.
@@ -55,83 +56,66 @@ public:
     Button(Widget *parent, const std::string &caption = "Untitled", int icon = 0);
 
     /// Returns the caption of this Button.
-    const std::string &caption() const { return mCaption; }
+    const std::string &caption() const { return m_caption; }
 
     /// Sets the caption of this Button.
-    void setCaption(const std::string &caption) { mCaption = caption; }
+    void set_caption(const std::string &caption) { m_caption = caption; }
 
     /// Returns the background color of this Button.
-    const Color &backgroundColor() const { return mBackgroundColor; }
-
+    const Color &background_color() const { return m_background_color; }
     /// Sets the background color of this Button.
-    void setBackgroundColor(const Color &backgroundColor) { mBackgroundColor = backgroundColor; }
+    void set_background_color(const Color &background_color) { m_background_color = background_color; }
 
     /// Returns the text color of the caption of this Button.
-    const Color &textColor() const { return mTextColor; }
-
+    const Color &text_color() const { return m_text_color; }
     /// Sets the text color of the caption of this Button.
-    void setTextColor(const Color &textColor) { mTextColor = textColor; }
+    void set_text_color(const Color &text_color) { m_text_color = text_color; }
 
-    /// Returns the icon of this Button.  See \ref nanogui::Button::mIcon.
-    int icon() const { return mIcon; }
-
-    /// Sets the icon of this Button.  See \ref nanogui::Button::mIcon.
-    void setIcon(int icon) { mIcon = icon; }
+    /// Returns the icon of this Button.  See \ref nanogui::Button::m_icon.
+    int icon() const { return m_icon; }
+    /// Sets the icon of this Button.  See \ref nanogui::Button::m_icon.
+    void set_icon(int icon) { m_icon = icon; }
 
     /// The current flags of this Button (see \ref nanogui::Button::Flags for options).
-    int flags() const { return mFlags; }
-
+    int flags() const { return m_flags; }
     /// Sets the flags of this Button (see \ref nanogui::Button::Flags for options).
-    void setFlags(int buttonFlags) { mFlags = buttonFlags; }
+    void set_flags(int button_flags) { m_flags = button_flags; }
 
     /// The position of the icon for this Button.
-    IconPosition iconPosition() const { return mIconPosition; }
-
+    IconPosition icon_position() const { return m_icon_position; }
     /// Sets the position of the icon for this Button.
-    void setIconPosition(IconPosition iconPosition) { mIconPosition = iconPosition; }
+    void set_icon_position(IconPosition icon_position) { m_icon_position = icon_position; }
 
     /// Whether or not this Button is currently pushed.
-    bool pushed() const { return mPushed; }
-
+    bool pushed() const { return m_pushed; }
     /// Sets whether or not this Button is currently pushed.
-    void setPushed(bool pushed) { mPushed = pushed; }
+    void set_pushed(bool pushed) { m_pushed = pushed; }
 
-    /// The current callback to execute (for any type of button).
-    std::function<void()> callback() const { return mCallback; }
-
+    /// Return the push callback (for any type of button)
+    std::function<void()> callback() const { return m_callback; }
     /// Set the push callback (for any type of button).
-    void setCallback(const std::function<void()> &callback) { mCallback = callback; }
+    void set_callback(const std::function<void()> &callback) { m_callback = callback; }
 
-    /// The current callback to execute (for toggle buttons).
-    std::function<void(bool)> changeCallback() const { return mChangeCallback; }
-
+    /// Return the change callback (for toggle buttons)
+    std::function<void(bool)> change_callback() const { return m_change_callback; }
     /// Set the change callback (for toggle buttons).
-    void setChangeCallback(const std::function<void(bool)> &callback) { mChangeCallback = callback; }
+    void set_change_callback(const std::function<void(bool)> &callback) { m_change_callback = callback; }
 
-    /// Set the button group (for radio buttons).
-    void setButtonGroup(const std::vector<Button *> &buttonGroup) { mButtonGroup = buttonGroup; }
-
-    /// The current button group (for radio buttons).
-    const std::vector<Button *> &buttonGroup() const { return mButtonGroup; }
+    /// Return the button group (for radio buttons)
+    const std::vector<Button *> &button_group() const { return m_button_group; }
+    /// Set the button group (for radio buttons)
+    void set_button_group(const std::vector<Button *> &button_group) { m_button_group = button_group; }
 
     /// The preferred size of this Button.
-    virtual Vector2i preferredSize(NVGcontext *ctx) const override;
-
+    virtual Vector2i preferred_size(NVGcontext *ctx) const override;
     /// The callback that is called when any type of mouse button event is issued to this Button.
-    virtual bool mouseButtonEvent(const Vector2i &p, int button, bool down, int modifiers) override;
-
+    virtual bool mouse_enter_event(const Vector2i &p, bool enter) override;
+    virtual bool mouse_button_event(const Vector2i &p, int button, bool down, int modifiers) override;
     /// Responsible for drawing the Button.
     virtual void draw(NVGcontext *ctx) override;
-
-    /// Saves the state of this Button provided the given Serializer.
-    virtual void save(Serializer &s) const override;
-
-    /// Sets the state of this Button provided the given Serializer.
-    virtual bool load(Serializer &s) override;
-
 protected:
     /// The caption of this Button.
-    std::string mCaption;
+    std::string m_caption;
 
     /**
      * \brief The icon of this Button (``0`` means no icon).
@@ -144,34 +128,31 @@ protected:
      * reciprocal counterpart :func:`nanogui::nvgIsFontIcon`.
      * \endrst
      */
-    int mIcon;
+    int m_icon;
 
     /// The position to draw the icon at.
-    IconPosition mIconPosition;
+    IconPosition m_icon_position;
 
     /// Whether or not this Button is currently pushed.
-    bool mPushed;
+    bool m_pushed;
 
     /// The current flags of this button (see \ref nanogui::Button::Flags for options).
-    int mFlags;
+    int m_flags;
 
     /// The background color of this Button.
-    Color mBackgroundColor;
+    Color m_background_color;
 
     /// The color of the caption text of this Button.
-    Color mTextColor;
+    Color m_text_color;
 
     /// The callback issued for all types of buttons.
-    std::function<void()> mCallback;
+    std::function<void()> m_callback;
 
     /// The callback issued for toggle buttons.
-    std::function<void(bool)> mChangeCallback;
+    std::function<void(bool)> m_change_callback;
 
     /// The button group for radio buttons.
-    std::vector<Button *> mButtonGroup;
-
-public:
-    EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+    std::vector<Button *> m_button_group;
 };
 
 NAMESPACE_END(nanogui)

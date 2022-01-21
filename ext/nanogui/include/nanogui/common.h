@@ -6,6 +6,7 @@
     All rights reserved. Use of this source code is governed by a
     BSD-style license that can be found in the LICENSE.txt file.
 */
+
 /**
  * \file nanogui/common.h
  *
@@ -14,21 +15,22 @@
 
 #pragma once
 
-#if defined(_WIN32)
-#  if defined(NANOGUI_BUILD)
-     /* Quench a few warnings on when compiling NanoGUI on Windows */
-#    pragma warning(disable : 4127) // warning C4127: conditional expression is constant
-#    pragma warning(disable : 4244) // warning C4244: conversion from X to Y, possible loss of data
-#  endif
-#  pragma warning(disable : 4251) // warning C4251: class X needs to have dll-interface to be used by clients of class Y
-#  pragma warning(disable : 4714) // warning C4714: function X marked as __forceinline not inlined
-#  pragma warning(disable : 4127) // warning C4127: conditional expression is constant
-#endif
-
-#include <Eigen/Core>
 #include <stdint.h>
-#include <array>
+#include <functional>
 #include <vector>
+#include <string>
+#include <stdexcept>
+
+#define NANOGUI_VERSION_MAJOR 0
+#define NANOGUI_VERSION_MINOR 1
+#define NANOGUI_VERSION_PATCH 4
+
+#define NANOGUI_STRINGIFY(x) #x
+#define NANOGUI_TOSTRING(x)  NANOGUI_STRINGIFY(x)
+#define NANOGUI_VERSION                                                          \
+    (NANOGUI_TOSTRING(NANOGUI_VERSION_MAJOR) "."                                 \
+     NANOGUI_TOSTRING(NANOGUI_VERSION_MINOR) "."                                 \
+     NANOGUI_TOSTRING(NANOGUI_VERSION_PATCH))
 
 /* Set to 1 to draw boxes around widgets */
 //#define NANOGUI_SHOW_WIDGET_BOUNDS 1
@@ -98,11 +100,24 @@
 #define NANOGUI_FORCE_DISCRETE_GPU()
 #endif
 
+#if defined(_MSC_VER)
+#  if defined(NANOGUI_BUILD)
+/* Quench a few warnings on when compiling NanoGUI on Windows with MSVC */
+#    pragma warning(disable : 4127) // warning C4127: conditional expression is constant
+#    pragma warning(disable : 4244) // warning C4244: conversion from X to Y, possible loss of data
+#  endif
+#  pragma warning(disable : 4251) // warning C4251: class X needs to have dll-interface to be used by clients of class Y
+#  pragma warning(disable : 4714) // warning C4714: function X marked as __forceinline not inlined
+#endif
+
 // These will produce broken links in the docs build
 #if !defined(DOXYGEN_SHOULD_SKIP_THIS)
 
-struct NVGcontext { /* Opaque handle type, never de-referenced within NanoGUI */ };
-struct GLFWwindow { /* Opaque handle type, never de-referenced within NanoGUI */ };
+extern "C" {
+    /* Opaque handle types */
+    typedef struct NVGcontext NVGcontext;
+    typedef struct GLFWwindow GLFWwindow;
+}
 
 struct NVGcolor;
 struct NVGglyphPosition;
@@ -131,234 +146,6 @@ enum class Cursor {
     CursorCount ///< Not a cursor --- should always be last: enables a loop over the cursor types.
 };
 
-/* Import some common Eigen types */
-/// Type alias to allow ``Eigen::Vector2f`` to be used as ``nanogui::Vector2f``.
-using Vector2f = Eigen::Vector2f;
-/// Type alias to allow ``Eigen::Vector3f`` to be used as ``nanogui::Vector3f``.
-using Vector3f = Eigen::Vector3f;
-/// Type alias to allow ``Eigen::Vector4f`` to be used as ``nanogui::Vector4f``.
-using Vector4f = Eigen::Vector4f;
-/// Type alias to allow ``Eigen::Vector2i`` to be used as ``nanogui::Vector2i``.
-using Vector2i = Eigen::Vector2i;
-/// Type alias to allow ``Eigen::Vector3i`` to be used as ``nanogui::Vector3i``.
-using Vector3i = Eigen::Vector3i;
-/// Type alias to allow ``Eigen::Vector4i`` to be used as ``nanogui::Vector4i``.
-using Vector4i = Eigen::Vector4i;
-/// Type alias to allow ``Eigen::Matrix3f`` to be used as ``nanogui::Matrix3f``.
-using Matrix3f = Eigen::Matrix3f;
-/// Type alias to allow ``Eigen::Matrix4f`` to be used as ``nanogui::Matrix4f``.
-using Matrix4f = Eigen::Matrix4f;
-/// Type alias to allow ``Eigen::VectorXf`` to be used as ``nanogui::VectorXf``.
-using VectorXf = Eigen::VectorXf;
-/// Type alias to allow ``Eigen::MatrixXf`` to be used as ``nanogui::MatrixXf``.
-using MatrixXf = Eigen::MatrixXf;
-
-/**
- * Convenience typedef for things like index buffers.  You would use it the same
- * as ``Eigen::MatrixXf``, only it is storing ``uint32_t`` instead of ``float``.
- */
-using MatrixXu = Eigen::Matrix<uint32_t, Eigen::Dynamic, Eigen::Dynamic>;
-
-/**
- * \class Color common.h nanogui/common.h
- *
- * \brief Stores an RGBA floating point color value.
- *
- * This class simply wraps around an ``Eigen::Vector4f``, providing some convenient
- * methods and terminology for thinking of it as a color.  The data operates in the
- * same way as ``Eigen::Vector4f``, and the following values are identical:
- *
- * \rst
- * +---------+-------------+-----------------------+-------------+
- * | Channel | Array Index | Eigen::Vector4f Value | Color Value |
- * +=========+=============+=======================+=============+
- * | Red     | ``0``       | x()                   | r()         |
- * +---------+-------------+-----------------------+-------------+
- * | Green   | ``1``       | y()                   | g()         |
- * +---------+-------------+-----------------------+-------------+
- * | Blue    | ``2``       | z()                   | b()         |
- * +---------+-------------+-----------------------+-------------+
- * | Alpha   | ``3``       | w()                   | w()         |
- * +---------+-------------+-----------------------+-------------+
- *
- * .. note::
- *    The method for the alpha component is **always** ``w()``.
- * \endrst
- *
- * You can and should still use the various convenience methods such as ``any()``,
- * ``all()``, ``head<index>()``, etc provided by Eigen.
- */
-class Color : public Eigen::Vector4f {
-    typedef Eigen::Vector4f Base;
-public:
-    /// Default constructor: represents black (``r, g, b, a = 0``)
-    Color() : Color(0, 0, 0, 0) {}
-
-    /**
-     * Makes an exact copy of the data represented by the input parameter.
-     *
-     * \param color
-     * The four dimensional float vector being copied.
-     */
-    Color(const Eigen::Vector4f &color) : Eigen::Vector4f(color) { }
-
-    /**
-     * Copies (x, y, z) from the input vector, and uses the value specified by
-     * the ``alpha`` parameter for this Color object's alpha component.
-     *
-     * \param color
-     * The three dimensional float vector being copied.
-     *
-     * \param alpha
-     * The value to set this object's alpha component to.
-     */
-    Color(const Eigen::Vector3f &color, float alpha)
-        : Color(color(0), color(1), color(2), alpha) { }
-
-    /**
-     * Copies (x, y, z) from the input vector, casted as floats first and then
-     * divided by ``255.0``, and uses the value specified by the ``alpha``
-     * parameter, casted to a float and divided by ``255.0`` as well, for this
-     * Color object's alpha component.
-     *
-     * \param color
-     * The three dimensional integer vector being copied, will be divided by ``255.0``.
-     *
-     * \param alpha
-     * The value to set this object's alpha component to, will be divided by ``255.0``.
-     */
-    Color(const Eigen::Vector3i &color, int alpha)
-        : Color(color.cast<float>() / 255.f, alpha / 255.f) { }
-
-    /**
-     * Copies (x, y, z) from the input vector, and sets the alpha of this color
-     * to be ``1.0``.
-     *
-     * \param color
-     * The three dimensional float vector being copied.
-     */
-    Color(const Eigen::Vector3f &color) : Color(color, 1.0f) {}
-
-    /**
-     * Copies (x, y, z) from the input vector, casting to floats and dividing by
-     * ``255.0``.  The alpha of this color will be set to ``1.0``.
-     *
-     * \param color
-     * The three dimensional integer vector being copied, will be divided by ``255.0``.
-     */
-    Color(const Eigen::Vector3i &color)
-        : Color((Vector3f)(color.cast<float>() / 255.f)) { }
-
-    /**
-     * Copies (x, y, z, w) from the input vector, casting to floats and dividing
-     * by ``255.0``.
-     *
-     * \param color
-     * The three dimensional integer vector being copied, will be divided by ``255.0``.
-     */
-    Color(const Eigen::Vector4i &color)
-        : Color((Vector4f)(color.cast<float>() / 255.f)) { }
-
-    /**
-     * Creates the Color ``(intensity, intensity, intensity, alpha)``.
-     *
-     * \param intensity
-     * The value to be used for red, green, and blue.
-     *
-     * \param alpha
-     * The alpha component of the color.
-     */
-    Color(float intensity, float alpha)
-        : Color(Vector3f::Constant(intensity), alpha) { }
-
-    /**
-     * Creates the Color ``(intensity, intensity, intensity, alpha) / 255.0``.
-     * Values are casted to floats before division.
-     *
-     * \param intensity
-     * The value to be used for red, green, and blue, will be divided by ``255.0``.
-     *
-     * \param alpha
-     * The alpha component of the color, will be divided by ``255.0``.
-     */
-    Color(int intensity, int alpha)
-        : Color(Vector3i::Constant(intensity), alpha) { }
-
-    /**
-     * Explicit constructor: creates the Color ``(r, g, b, a)``.
-     *
-     * \param r
-     * The red component of the color.
-     *
-     * \param g
-     * The green component of the color.
-     *
-     * \param b
-     * The blue component of the color.
-     *
-     * \param a
-     * The alpha component of the color.
-     */
-    Color(float r, float g, float b, float a) : Color(Vector4f(r, g, b, a)) { }
-
-    /**
-     * Explicit constructor: creates the Color ``(r, g, b, a) / 255.0``.
-     * Values are casted to floats before division.
-     *
-     * \param r
-     * The red component of the color, will be divided by ``255.0``.
-     *
-     * \param g
-     * The green component of the color, will be divided by ``255.0``.
-     *
-     * \param b
-     * The blue component of the color, will be divided by ``255.0``.
-     *
-     * \param a
-     * The alpha component of the color, will be divided by ``255.0``.
-     */
-    Color(int r, int g, int b, int a) : Color(Vector4i(r, g, b, a)) { }
-
-    /// Construct a color vector from MatrixBase (needed to play nice with Eigen)
-    template <typename Derived> Color(const Eigen::MatrixBase<Derived>& p)
-        : Base(p) { }
-
-    /// Assign a color vector from MatrixBase (needed to play nice with Eigen)
-    template <typename Derived> Color &operator=(const Eigen::MatrixBase<Derived>& p) {
-        this->Base::operator=(p);
-        return *this;
-    }
-
-    /// Return a reference to the red channel
-    float &r() { return x(); }
-    /// Return a reference to the red channel (const version)
-    const float &r() const { return x(); }
-    /// Return a reference to the green channel
-    float &g() { return y(); }
-    /// Return a reference to the green channel (const version)
-    const float &g() const { return y(); }
-    /// Return a reference to the blue channel
-    float &b() { return z(); }
-    /// Return a reference to the blue channel (const version)
-    const float &b() const { return z(); }
-
-    /**
-     * Computes the luminance as ``l = 0.299r + 0.587g + 0.144b + 0.0a``.  If
-     * the luminance is less than 0.5, white is returned.  If the luminance is
-     * greater than or equal to 0.5, black is returned.  Both returns will have
-     * an alpha component of 1.0.
-     */
-    Color contrastingColor() const {
-        float luminance = cwiseProduct(Color(0.299f, 0.587f, 0.144f, 0.f)).sum();
-        return Color(luminance < 0.5f ? 1.f : 0.f, 1.f);
-    }
-
-    /// Allows for conversion between this Color and NanoVG's representation.
-    inline operator const NVGcolor &() const;
-public:
-    EIGEN_MAKE_ALIGNED_OPERATOR_NEW
-};
-
 // skip the forward declarations for the docs
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
@@ -368,6 +155,7 @@ class AdvancedGridLayout;
 class BoxLayout;
 class Button;
 class CheckBox;
+class Canvas;
 class ColorWheel;
 class ColorPicker;
 class ComboBox;
@@ -384,14 +172,16 @@ class Object;
 class Popup;
 class PopupButton;
 class ProgressBar;
+class RenderPass;
+class Shader;
 class Screen;
 class Serializer;
 class Slider;
-class StackedWidget;
-class TabHeader;
+class TabWidgetBase;
 class TabWidget;
 class TextBox;
-class GLCanvas;
+class TextArea;
+class Texture;
 class Theme;
 class ToolButton;
 class VScrollPanel;
@@ -452,13 +242,22 @@ extern NANOGUI_EXPORT void shutdown();
  *     wait for the termination of the main loop and then swap the two thread
  *     environments back into their initial configuration.
  */
-extern NANOGUI_EXPORT void mainloop(int refresh = 50);
+extern NANOGUI_EXPORT void mainloop(float refresh = -1.f);
 
 /// Request the application main loop to terminate (e.g. if you detached mainloop).
 extern NANOGUI_EXPORT void leave();
 
 /// Return whether or not a main loop is currently active
 extern NANOGUI_EXPORT bool active();
+
+/**
+ * \brief Enqueue a function to be executed executed before
+ * the application is redrawn the next time.
+ *
+ * NanoGUI is not thread-safe, and async() provides a mechanism
+ * for queuing up UI-related state changes from other threads.
+ */
+extern NANOGUI_EXPORT void async(const std::function<void()> &func);
 
 /**
  * \brief Open a native file open/save dialog.
@@ -474,6 +273,22 @@ extern NANOGUI_EXPORT bool active();
 extern NANOGUI_EXPORT std::string
 file_dialog(const std::vector<std::pair<std::string, std::string>> &filetypes,
             bool save);
+
+
+/**
+ * \brief Check for the availability of displays with 10-bit color and/or
+ * extended dynamic range (EDR), i.e. the ability to reproduce intensities
+ * exceeding the standard dynamic range from 0.0-1.0.
+ *
+ * To leverage either of these features, you will need to create a \ref Screen
+ * with <tt>float_buffer=True</tt>. Only the macOS Metal backend of NanoGUI
+ * implements this function right now. All other platforms return <tt>(false,
+ * false)</tt>.
+ *
+ * \return A <tt>std::pair</tt> with two boolean values. The first indicates
+ * 10-bit color support, and the second indicates EDR support.
+ */
+extern NANOGUI_EXPORT std::pair<bool, bool> test_10bit_edr_support();
 
 /**
  * \brief Open a native file open dialog, which allows multiple selection.
@@ -515,16 +330,22 @@ extern NANOGUI_EXPORT void chdir_to_bundle_parent();
  * \param c
  *     The UTF32 character to be converted.
  */
-extern NANOGUI_EXPORT std::array<char, 8> utf8(int c);
+extern NANOGUI_EXPORT std::string utf8(uint32_t c);
 
 /// Load a directory of PNG images and upload them to the GPU (suitable for use with ImagePanel)
 extern NANOGUI_EXPORT std::vector<std::pair<int, std::string>>
-    loadImageDirectory(NVGcontext *ctx, const std::string &path);
+    load_image_directory(NVGcontext *ctx, const std::string &path);
 
 /// Convenience function for instanting a PNG icon from the application's data segment (via bin2c)
 #define nvgImageIcon(ctx, name) nanogui::__nanogui_get_image(ctx, #name, name##_png, name##_png_size)
-
-/// Helper function used by nvgImageIcon
-extern NANOGUI_EXPORT int __nanogui_get_image(NVGcontext *ctx, const std::string &name, uint8_t *data, uint32_t size);
+/// Helper function used by nvg_image_icon
+extern NANOGUI_EXPORT int __nanogui_get_image(NVGcontext *ctx, const std::string &name,
+                                              uint8_t *data, uint32_t size);
 
 NAMESPACE_END(nanogui)
+
+NAMESPACE_BEGIN(enoki)
+/// Base class of all Enoki arrays
+template <typename Value_, bool IsMask_, typename Derived_> struct ArrayBase;
+NAMESPACE_END(enoki)
+

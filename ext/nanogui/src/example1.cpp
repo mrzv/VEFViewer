@@ -12,7 +12,6 @@
 */
 
 #include <nanogui/opengl.h>
-#include <nanogui/glutil.h>
 #include <nanogui/screen.h>
 #include <nanogui/window.h>
 #include <nanogui/layout.h>
@@ -23,7 +22,7 @@
 #include <nanogui/popupbutton.h>
 #include <nanogui/combobox.h>
 #include <nanogui/progressbar.h>
-#include <nanogui/entypo.h>
+#include <nanogui/icons.h>
 #include <nanogui/messagedialog.h>
 #include <nanogui/textbox.h>
 #include <nanogui/slider.h>
@@ -34,444 +33,370 @@
 #include <nanogui/colorpicker.h>
 #include <nanogui/graph.h>
 #include <nanogui/tabwidget.h>
+#include <nanogui/texture.h>
+#include <nanogui/shader.h>
+#include <nanogui/renderpass.h>
 #include <iostream>
-#include <string>
-
-// Includes for the GLTexture class.
-#include <cstdint>
 #include <memory>
-#include <utility>
-
-#if defined(__GNUC__)
-#  pragma GCC diagnostic ignored "-Wmissing-field-initializers"
-#endif
-#if defined(_WIN32)
-#  pragma warning(push)
-#  pragma warning(disable: 4457 4456 4005 4312)
-#endif
 
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
+#if defined(_MSC_VER)
+#  pragma warning (disable: 4505) // don't warn about dead code in stb_image.h
+#elif defined(__GNUC__)
+#   pragma GCC diagnostic ignored "-Wunused-function"
+#endif
 #include <stb_image.h>
 
-#if defined(_WIN32)
-#  pragma warning(pop)
-#endif
-#if defined(_WIN32)
-#  if defined(APIENTRY)
-#    undef APIENTRY
-#  endif
-#  include <windows.h>
-#endif
+using namespace nanogui;
 
-using std::cout;
-using std::cerr;
-using std::endl;
-using std::string;
-using std::vector;
-using std::pair;
-using std::to_string;
-
-class GLTexture {
+class ExampleApplication : public Screen {
 public:
-    using handleType = std::unique_ptr<uint8_t[], void(*)(void*)>;
-    GLTexture() = default;
-    GLTexture(const std::string& textureName)
-        : mTextureName(textureName), mTextureId(0) {}
-
-    GLTexture(const std::string& textureName, GLint textureId)
-        : mTextureName(textureName), mTextureId(textureId) {}
-
-    GLTexture(const GLTexture& other) = delete;
-    GLTexture(GLTexture&& other) noexcept
-        : mTextureName(std::move(other.mTextureName)),
-        mTextureId(other.mTextureId) {
-        other.mTextureId = 0;
-    }
-    GLTexture& operator=(const GLTexture& other) = delete;
-    GLTexture& operator=(GLTexture&& other) noexcept {
-        mTextureName = std::move(other.mTextureName);
-        std::swap(mTextureId, other.mTextureId);
-        return *this;
-    }
-    ~GLTexture() noexcept {
-        if (mTextureId)
-            glDeleteTextures(1, &mTextureId);
-    }
-
-    GLuint texture() const { return mTextureId; }
-    const std::string& textureName() const { return mTextureName; }
-
-    /**
-    *  Load a file in memory and create an OpenGL texture.
-    *  Returns a handle type (an std::unique_ptr) to the loaded pixels.
-    */
-    handleType load(const std::string& fileName) {
-        if (mTextureId) {
-            glDeleteTextures(1, &mTextureId);
-            mTextureId = 0;
-        }
-        int force_channels = 0;
-        int w, h, n;
-        handleType textureData(stbi_load(fileName.c_str(), &w, &h, &n, force_channels), stbi_image_free);
-        if (!textureData)
-            throw std::invalid_argument("Could not load texture data from file " + fileName);
-        glGenTextures(1, &mTextureId);
-        glBindTexture(GL_TEXTURE_2D, mTextureId);
-        GLint internalFormat;
-        GLint format;
-        switch (n) {
-            case 1: internalFormat = GL_R8; format = GL_RED; break;
-            case 2: internalFormat = GL_RG8; format = GL_RG; break;
-            case 3: internalFormat = GL_RGB8; format = GL_RGB; break;
-            case 4: internalFormat = GL_RGBA8; format = GL_RGBA; break;
-            default: internalFormat = 0; format = 0; break;
-        }
-        glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, w, h, 0, format, GL_UNSIGNED_BYTE, textureData.get());
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        return textureData;
-    }
-
-private:
-    std::string mTextureName;
-    GLuint mTextureId;
-};
-
-class ExampleApplication : public nanogui::Screen {
-public:
-    ExampleApplication() : nanogui::Screen(Eigen::Vector2i(1024, 768), "NanoGUI Test") {
-        using namespace nanogui;
-
+    ExampleApplication() : Screen(Vector2i(1024, 768), "NanoGUI Test") {
+        inc_ref();
         Window *window = new Window(this, "Button demo");
-        window->setPosition(Vector2i(15, 15));
-        window->setLayout(new GroupLayout());
+        window->set_position(Vector2i(15, 15));
+        window->set_layout(new GroupLayout());
 
         /* No need to store a pointer, the data structure will be automatically
            freed when the parent window is deleted */
         new Label(window, "Push buttons", "sans-bold");
 
         Button *b = new Button(window, "Plain button");
-        b->setCallback([] { cout << "pushed!" << endl; });
-        b->setTooltip("short tooltip");
+        b->set_callback([] { std::cout << "pushed!" << std::endl; });
+        b->set_tooltip("short tooltip");
 
         /* Alternative construction notation using variadic template */
-        b = window->add<Button>("Styled", ENTYPO_ICON_ROCKET);
-        b->setBackgroundColor(Color(0, 0, 255, 25));
-        b->setCallback([] { cout << "pushed!" << endl; });
-        b->setTooltip("This button has a fairly long tooltip. It is so long, in "
+        b = window->add<Button>("Styled", FA_ROCKET);
+        b->set_background_color(Color(0, 0, 255, 25));
+        b->set_callback([] { std::cout << "pushed!" << std::endl; });
+        b->set_tooltip("This button has a fairly long tooltip. It is so long, in "
                 "fact, that the shown text will span several lines.");
 
         new Label(window, "Toggle buttons", "sans-bold");
         b = new Button(window, "Toggle me");
-        b->setFlags(Button::ToggleButton);
-        b->setChangeCallback([](bool state) { cout << "Toggle button state: " << state << endl; });
+        b->set_flags(Button::ToggleButton);
+        b->set_change_callback([](bool state) { std::cout << "Toggle button state: " << state << std::endl; });
 
         new Label(window, "Radio buttons", "sans-bold");
         b = new Button(window, "Radio button 1");
-        b->setFlags(Button::RadioButton);
+        b->set_flags(Button::RadioButton);
         b = new Button(window, "Radio button 2");
-        b->setFlags(Button::RadioButton);
+        b->set_flags(Button::RadioButton);
 
         new Label(window, "A tool palette", "sans-bold");
         Widget *tools = new Widget(window);
-        tools->setLayout(new BoxLayout(Orientation::Horizontal,
+        tools->set_layout(new BoxLayout(Orientation::Horizontal,
                                        Alignment::Middle, 0, 6));
 
-        b = new ToolButton(tools, ENTYPO_ICON_CLOUD);
-        b = new ToolButton(tools, ENTYPO_ICON_CONTROLLER_FAST_FORWARD);
-        b = new ToolButton(tools, ENTYPO_ICON_COMPASS);
-        b = new ToolButton(tools, ENTYPO_ICON_INSTALL);
+        b = new ToolButton(tools, FA_CLOUD);
+        b = new ToolButton(tools, FA_FAST_FORWARD);
+        b = new ToolButton(tools, FA_COMPASS);
+        b = new ToolButton(tools, FA_UTENSILS);
 
         new Label(window, "Popup buttons", "sans-bold");
-        PopupButton *popupBtn = new PopupButton(window, "Popup", ENTYPO_ICON_EXPORT);
-        Popup *popup = popupBtn->popup();
-        popup->setLayout(new GroupLayout());
+        PopupButton *popup_btn = new PopupButton(window, "Popup", FA_FLASK);
+        Popup *popup = popup_btn->popup();
+        popup->set_layout(new GroupLayout());
         new Label(popup, "Arbitrary widgets can be placed here");
         new CheckBox(popup, "A check box");
         // popup right
-        popupBtn = new PopupButton(popup, "Recursive popup", ENTYPO_ICON_FLASH);
-        Popup *popupRight = popupBtn->popup();
-        popupRight->setLayout(new GroupLayout());
-        new CheckBox(popupRight, "Another check box");
+        popup_btn = new PopupButton(popup, "Recursive popup", FA_CHART_PIE);
+        Popup *popup_right = popup_btn->popup();
+        popup_right->set_layout(new GroupLayout());
+        new CheckBox(popup_right, "Another check box");
         // popup left
-        popupBtn = new PopupButton(popup, "Recursive popup", ENTYPO_ICON_FLASH);
-        popupBtn->setSide(Popup::Side::Left);
-        Popup *popupLeft = popupBtn->popup();
-        popupLeft->setLayout(new GroupLayout());
-        new CheckBox(popupLeft, "Another check box");
+        popup_btn = new PopupButton(popup, "Recursive popup", FA_DNA);
+        popup_btn->set_side(Popup::Side::Left);
+        Popup *popup_left = popup_btn->popup();
+        popup_left->set_layout(new GroupLayout());
+        new CheckBox(popup_left, "Another check box");
 
         window = new Window(this, "Basic widgets");
-        window->setPosition(Vector2i(200, 15));
-        window->setLayout(new GroupLayout());
+        window->set_position(Vector2i(200, 15));
+        window->set_layout(new GroupLayout());
 
         new Label(window, "Message dialog", "sans-bold");
         tools = new Widget(window);
-        tools->setLayout(new BoxLayout(Orientation::Horizontal,
+        tools->set_layout(new BoxLayout(Orientation::Horizontal,
                                        Alignment::Middle, 0, 6));
         b = new Button(tools, "Info");
-        b->setCallback([&] {
+        b->set_callback([&] {
             auto dlg = new MessageDialog(this, MessageDialog::Type::Information, "Title", "This is an information message");
-            dlg->setCallback([](int result) { cout << "Dialog result: " << result << endl; });
+            dlg->set_callback([](int result) { std::cout << "Dialog result: " << result << std::endl; });
         });
         b = new Button(tools, "Warn");
-        b->setCallback([&] {
+        b->set_callback([&] {
             auto dlg = new MessageDialog(this, MessageDialog::Type::Warning, "Title", "This is a warning message");
-            dlg->setCallback([](int result) { cout << "Dialog result: " << result << endl; });
+            dlg->set_callback([](int result) { std::cout << "Dialog result: " << result << std::endl; });
         });
         b = new Button(tools, "Ask");
-        b->setCallback([&] {
+        b->set_callback([&] {
             auto dlg = new MessageDialog(this, MessageDialog::Type::Warning, "Title", "This is a question message", "Yes", "No", true);
-            dlg->setCallback([](int result) { cout << "Dialog result: " << result << endl; });
+            dlg->set_callback([](int result) { std::cout << "Dialog result: " << result << std::endl; });
         });
 
-        vector<pair<int, string>>
-            icons = loadImageDirectory(mNVGContext, "icons");
-        #if defined(_WIN32)
-            string resourcesFolderPath("../resources/");
-        #else
-            string resourcesFolderPath("./");
-        #endif
+#if defined(_WIN32)
+        /// Executable is in the Debug/Release/.. subdirectory
+        std::string resources_folder_path("../icons");
+#else
+        std::string resources_folder_path("./icons");
+#endif
+        std::vector<std::pair<int, std::string>> icons;
+
+#if !defined(EMSCRIPTEN)
+        try {
+            icons = load_image_directory(m_nvg_context, resources_folder_path);
+        } catch (const std::exception &e) {
+            std::cerr << "Warning: " << e.what() << std::endl;
+        }
+#endif
 
         new Label(window, "Image panel & scroll panel", "sans-bold");
-        PopupButton *imagePanelBtn = new PopupButton(window, "Image Panel");
-        imagePanelBtn->setIcon(ENTYPO_ICON_FOLDER);
-        popup = imagePanelBtn->popup();
+        PopupButton *image_panel_btn = new PopupButton(window, "Image Panel");
+        image_panel_btn->set_icon(FA_IMAGES);
+        popup = image_panel_btn->popup();
         VScrollPanel *vscroll = new VScrollPanel(popup);
-        ImagePanel *imgPanel = new ImagePanel(vscroll);
-        imgPanel->setImages(icons);
-        popup->setFixedSize(Vector2i(245, 150));
+        ImagePanel *img_panel = new ImagePanel(vscroll);
+        img_panel->set_images(icons);
+        popup->set_fixed_size(Vector2i(245, 150));
 
-        auto imageWindow = new Window(this, "Selected image");
-        imageWindow->setPosition(Vector2i(710, 15));
-        imageWindow->setLayout(new GroupLayout());
+        auto image_window = new Window(this, "Selected image");
+        image_window->set_position(Vector2i(710, 15));
+        image_window->set_layout(new GroupLayout(3));
 
-        // Load all of the images by creating a GLTexture object and saving the pixel data.
+        // Create a Texture instance for each object
         for (auto& icon : icons) {
-            GLTexture texture(icon.second);
-            auto data = texture.load(resourcesFolderPath + icon.second + ".png");
-            mImagesData.emplace_back(std::move(texture), std::move(data));
+            Vector2i size;
+            int n = 0;
+            ImageHolder texture_data(
+                stbi_load((icon.second + ".png").c_str(), &size.x(), &size.y(), &n, 0),
+                stbi_image_free);
+            assert(n == 4);
+
+            Texture *tex = new Texture(
+                Texture::PixelFormat::RGBA,
+                Texture::ComponentFormat::UInt8,
+                size,
+                Texture::InterpolationMode::Trilinear,
+                Texture::InterpolationMode::Nearest);
+
+            tex->upload(texture_data.get());
+
+            m_images.emplace_back(tex, std::move(texture_data));
         }
 
-        // Set the first texture
-        auto imageView = new ImageView(imageWindow, mImagesData[0].first.texture());
-        mCurrentImage = 0;
-        // Change the active textures.
-        imgPanel->setCallback([this, imageView](int i) {
-            imageView->bindImage(mImagesData[i].first.texture());
-            mCurrentImage = i;
-            cout << "Selected item " << i << '\n';
+        ImageView *image_view = new ImageView(image_window);
+        if (!m_images.empty())
+            image_view->set_image(m_images[0].first);
+        image_view->center();
+        m_current_image = 0;
+
+        img_panel->set_callback([this, image_view](int i) {
+            std::cout << "Selected item " << i << std::endl;
+            image_view->set_image(m_images[i].first);
+            m_current_image = i;
         });
-        imageView->setGridThreshold(20);
-        imageView->setPixelInfoThreshold(20);
-        imageView->setPixelInfoCallback(
-            [this, imageView](const Vector2i& index) -> pair<string, Color> {
-            auto& imageData = mImagesData[mCurrentImage].second;
-            auto& textureSize = imageView->imageSize();
-            string stringData;
-            uint16_t channelSum = 0;
-            for (int i = 0; i != 4; ++i) {
-                auto& channelData = imageData[4*index.y()*textureSize.x() + 4*index.x() + i];
-                channelSum += channelData;
-                stringData += (to_string(static_cast<int>(channelData)) + "\n");
+
+        image_view->set_pixel_callback(
+            [this](const Vector2i& index, char **out, size_t size) {
+                const Texture *texture = m_images[m_current_image].first.get();
+                uint8_t *data = m_images[m_current_image].second.get();
+                for (int ch = 0; ch < 4; ++ch) {
+                    uint8_t value = data[(index.x() + index.y() * texture->size().x())*4 + ch];
+                    snprintf(out[ch], size, "%i", (int) value);
+                }
             }
-            float intensity = static_cast<float>(255 - (channelSum / 4)) / 255.0f;
-            float colorScale = intensity > 0.5f ? (intensity + 1) / 2 : intensity / 2;
-            Color textColor = Color(colorScale, 1.0f);
-            return { stringData, textColor };
-        });
+        );
 
         new Label(window, "File dialog", "sans-bold");
         tools = new Widget(window);
-        tools->setLayout(new BoxLayout(Orientation::Horizontal,
+        tools->set_layout(new BoxLayout(Orientation::Horizontal,
                                        Alignment::Middle, 0, 6));
         b = new Button(tools, "Open");
-        b->setCallback([&] {
-            cout << "File dialog result: " << file_dialog(
-                    { {"png", "Portable Network Graphics"}, {"txt", "Text file"} }, false) << endl;
+        b->set_callback([&] {
+            std::cout << "File dialog result: " << file_dialog(
+                    { {"png", "Portable Network Graphics"}, {"txt", "Text file"} }, false) << std::endl;
         });
         b = new Button(tools, "Save");
-        b->setCallback([&] {
-            cout << "File dialog result: " << file_dialog(
-                    { {"png", "Portable Network Graphics"}, {"txt", "Text file"} }, true) << endl;
+        b->set_callback([&] {
+            std::cout << "File dialog result: " << file_dialog(
+                    { {"png", "Portable Network Graphics"}, {"txt", "Text file"} }, true) << std::endl;
         });
 
         new Label(window, "Combo box", "sans-bold");
         new ComboBox(window, { "Combo box item 1", "Combo box item 2", "Combo box item 3"});
         new Label(window, "Check box", "sans-bold");
         CheckBox *cb = new CheckBox(window, "Flag 1",
-            [](bool state) { cout << "Check box 1 state: " << state << endl; }
+            [](bool state) { std::cout << "Check box 1 state: " << state << std::endl; }
         );
-        cb->setChecked(true);
+        cb->set_checked(true);
         cb = new CheckBox(window, "Flag 2",
-            [](bool state) { cout << "Check box 2 state: " << state << endl; }
+            [](bool state) { std::cout << "Check box 2 state: " << state << std::endl; }
         );
         new Label(window, "Progress bar", "sans-bold");
-        mProgress = new ProgressBar(window);
+        m_progress = new ProgressBar(window);
 
         new Label(window, "Slider and text box", "sans-bold");
 
         Widget *panel = new Widget(window);
-        panel->setLayout(new BoxLayout(Orientation::Horizontal,
+        panel->set_layout(new BoxLayout(Orientation::Horizontal,
                                        Alignment::Middle, 0, 20));
 
         Slider *slider = new Slider(panel);
-        slider->setValue(0.5f);
-        slider->setFixedWidth(80);
+        slider->set_value(0.5f);
+        slider->set_fixed_width(80);
 
-        TextBox *textBox = new TextBox(panel);
-        textBox->setFixedSize(Vector2i(60, 25));
-        textBox->setValue("50");
-        textBox->setUnits("%");
-        slider->setCallback([textBox](float value) {
-            textBox->setValue(std::to_string((int) (value * 100)));
+        TextBox *text_box = new TextBox(panel);
+        text_box->set_fixed_size(Vector2i(60, 25));
+        text_box->set_value("50");
+        text_box->set_units("%");
+        slider->set_callback([text_box](float value) {
+            text_box->set_value(std::to_string((int) (value * 100)));
         });
-        slider->setFinalCallback([&](float value) {
-            cout << "Final slider value: " << (int) (value * 100) << endl;
+        slider->set_final_callback([&](float value) {
+            std::cout << "Final slider value: " << (int) (value * 100) << std::endl;
         });
-        textBox->setFixedSize(Vector2i(60,25));
-        textBox->setFontSize(20);
-        textBox->setAlignment(TextBox::Alignment::Right);
+        text_box->set_fixed_size(Vector2i(60,25));
+        text_box->set_font_size(20);
+        text_box->set_alignment(TextBox::Alignment::Right);
 
         window = new Window(this, "Misc. widgets");
-        window->setPosition(Vector2i(425,15));
-        window->setLayout(new GroupLayout());
+        window->set_position(Vector2i(425,15));
+        window->set_layout(new GroupLayout());
 
-        TabWidget* tabWidget = window->add<TabWidget>();
+        TabWidget* tab_widget = window->add<TabWidget>();
 
-        Widget* layer = tabWidget->createTab("Color Wheel");
-        layer->setLayout(new GroupLayout());
+        Widget* layer = new Widget(tab_widget);
+        layer->set_layout(new GroupLayout());
+        tab_widget->append_tab("Color Wheel", layer);
 
         // Use overloaded variadic add to fill the tab widget with Different tabs.
         layer->add<Label>("Color wheel widget", "sans-bold");
         layer->add<ColorWheel>();
 
-        layer = tabWidget->createTab("Function Graph");
-        layer->setLayout(new GroupLayout());
+        layer = new Widget(tab_widget);
+        layer->set_layout(new GroupLayout());
+        tab_widget->append_tab("Function Graph", layer);
 
         layer->add<Label>("Function graph widget", "sans-bold");
 
         Graph *graph = layer->add<Graph>("Some Function");
 
-        graph->setHeader("E = 2.35e-3");
-        graph->setFooter("Iteration 89");
-        VectorXf &func = graph->values();
+        graph->set_header("E = 2.35e-3");
+        graph->set_footer("Iteration 89");
+        std::vector<float> &func = graph->values();
         func.resize(100);
         for (int i = 0; i < 100; ++i)
             func[i] = 0.5f * (0.5f * std::sin(i / 10.f) +
                               0.5f * std::cos(i / 23.f) + 1);
 
         // Dummy tab used to represent the last tab button.
-        tabWidget->createTab("+");
+        int plus_id = tab_widget->append_tab("+", new Widget(tab_widget));
 
         // A simple counter.
         int counter = 1;
-        tabWidget->setCallback([tabWidget, this, counter] (int index) mutable {
-            if (index == (tabWidget->tabCount()-1)) {
+        tab_widget->set_callback([tab_widget, this, counter, plus_id] (int id) mutable {
+            if (id == plus_id) {
                 // When the "+" tab has been clicked, simply add a new tab.
-                string tabName = "Dynamic " + to_string(counter);
-                Widget* layerDyn = tabWidget->createTab(index, tabName);
-                layerDyn->setLayout(new GroupLayout());
-                layerDyn->add<Label>("Function graph widget", "sans-bold");
-                Graph *graphDyn = layerDyn->add<Graph>("Dynamic function");
+                std::string tab_name = "Dynamic " + std::to_string(counter);
+                Widget* layer_dyn = new Widget(tab_widget);
+                int new_id = tab_widget->insert_tab(tab_widget->tab_count() - 1,
+                                                    tab_name, layer_dyn);
+                layer_dyn->set_layout(new GroupLayout());
+                layer_dyn->add<Label>("Function graph widget", "sans-bold");
+                Graph *graph_dyn = layer_dyn->add<Graph>("Dynamic function");
 
-                graphDyn->setHeader("E = 2.35e-3");
-                graphDyn->setFooter("Iteration " + to_string(index*counter));
-                VectorXf &funcDyn = graphDyn->values();
-                funcDyn.resize(100);
+                graph_dyn->set_header("E = 2.35e-3");
+                graph_dyn->set_footer("Iteration " + std::to_string(new_id*counter));
+                std::vector<float> &func_dyn = graph_dyn->values();
+                func_dyn.resize(100);
                 for (int i = 0; i < 100; ++i)
-                    funcDyn[i] = 0.5f *
+                    func_dyn[i] = 0.5f *
                         std::abs((0.5f * std::sin(i / 10.f + counter) +
                                   0.5f * std::cos(i / 23.f + 1 + counter)));
                 ++counter;
-                // We must invoke perform layout from the screen instance to keep everything in order.
-                // This is essential when creating tabs dynamically.
-                performLayout();
-                // Ensure that the newly added header is visible on screen
-                tabWidget->ensureTabVisible(index);
+                tab_widget->set_selected_id(new_id);
 
+                // We must invoke the layout manager after adding tabs dynamically
+                perform_layout();
             }
         });
-        tabWidget->setActiveTab(0);
 
         // A button to go back to the first tab and scroll the window.
         panel = window->add<Widget>();
         panel->add<Label>("Jump to tab: ");
-        panel->setLayout(new BoxLayout(Orientation::Horizontal,
+        panel->set_layout(new BoxLayout(Orientation::Horizontal,
                                        Alignment::Middle, 0, 6));
 
         auto ib = panel->add<IntBox<int>>();
-        ib->setEditable(true);
+        ib->set_editable(true);
 
-        b = panel->add<Button>("", ENTYPO_ICON_FORWARD);
-        b->setFixedSize(Vector2i(22, 22));
-        ib->setFixedHeight(22);
-        b->setCallback([tabWidget, ib] {
+        b = panel->add<Button>("", FA_FORWARD);
+        b->set_fixed_size(Vector2i(22, 22));
+        ib->set_fixed_height(22);
+        b->set_callback([tab_widget, ib] {
             int value = ib->value();
-            if (value >= 0 && value < tabWidget->tabCount()) {
-                tabWidget->setActiveTab(value);
-                tabWidget->ensureTabVisible(value);
-            }
+            if (value >= 0 && value < tab_widget->tab_count())
+                tab_widget->set_selected_index(value);
         });
 
         window = new Window(this, "Grid of small widgets");
-        window->setPosition(Vector2i(425, 300));
+        window->set_position(Vector2i(425, 300));
         GridLayout *layout =
             new GridLayout(Orientation::Horizontal, 2,
                            Alignment::Middle, 15, 5);
-        layout->setColAlignment(
+        layout->set_col_alignment(
             { Alignment::Maximum, Alignment::Fill });
-        layout->setSpacing(0, 10);
-        window->setLayout(layout);
+        layout->set_spacing(0, 10);
+        window->set_layout(layout);
 
         /* FP widget */ {
             new Label(window, "Floating point :", "sans-bold");
-            textBox = new TextBox(window);
-            textBox->setEditable(true);
-            textBox->setFixedSize(Vector2i(100, 20));
-            textBox->setValue("50");
-            textBox->setUnits("GiB");
-            textBox->setDefaultValue("0.0");
-            textBox->setFontSize(16);
-            textBox->setFormat("[-]?[0-9]*\\.?[0-9]+");
+            text_box = new TextBox(window);
+            text_box->set_editable(true);
+            text_box->set_fixed_size(Vector2i(100, 20));
+            text_box->set_value("50");
+            text_box->set_units("GiB");
+            text_box->set_default_value("0.0");
+            text_box->set_font_size(16);
+            text_box->set_format("[-]?[0-9]*\\.?[0-9]+");
         }
 
         /* Positive integer widget */ {
             new Label(window, "Positive integer :", "sans-bold");
-            auto intBox = new IntBox<int>(window);
-            intBox->setEditable(true);
-            intBox->setFixedSize(Vector2i(100, 20));
-            intBox->setValue(50);
-            intBox->setUnits("Mhz");
-            intBox->setDefaultValue("0");
-            intBox->setFontSize(16);
-            intBox->setFormat("[1-9][0-9]*");
-            intBox->setSpinnable(true);
-            intBox->setMinValue(1);
-            intBox->setValueIncrement(2);
+            auto int_box = new IntBox<int>(window);
+            int_box->set_editable(true);
+            int_box->set_fixed_size(Vector2i(100, 20));
+            int_box->set_value(50);
+            int_box->set_units("Mhz");
+            int_box->set_default_value("0");
+            int_box->set_font_size(16);
+            int_box->set_format("[1-9][0-9]*");
+            int_box->set_spinnable(true);
+            int_box->set_min_value(1);
+            int_box->set_value_increment(2);
         }
 
         /* Checkbox widget */ {
             new Label(window, "Checkbox :", "sans-bold");
 
             cb = new CheckBox(window, "Check me");
-            cb->setFontSize(16);
-            cb->setChecked(true);
+            cb->set_font_size(16);
+            cb->set_checked(true);
         }
 
         new Label(window, "Combo box :", "sans-bold");
         ComboBox *cobo =
             new ComboBox(window, { "Item 1", "Item 2", "Item 3" });
-        cobo->setFontSize(16);
-        cobo->setFixedSize(Vector2i(100,20));
+        cobo->set_font_size(16);
+        cobo->set_fixed_size(Vector2i(100,20));
 
         new Label(window, "Color picker :", "sans-bold");
         auto cp = new ColorPicker(window, {255, 120, 0, 255});
-        cp->setFixedSize({100, 20});
-        cp->setFinalCallback([](const Color &c) {
-            std::cout << "ColorPicker Final Callback: ["
+        cp->set_fixed_size({100, 20});
+        cp->set_final_callback([](const Color &c) {
+            std::cout << "ColorPicker final callback: ["
                       << c.r() << ", "
                       << c.g() << ", "
                       << c.b() << ", "
@@ -480,97 +405,134 @@ public:
         // setup a fast callback for the color picker widget on a new window
         // for demonstrative purposes
         window = new Window(this, "Color Picker Fast Callback");
-        layout =
-            new GridLayout(Orientation::Horizontal, 2,
-                           Alignment::Middle, 15, 5);
-        layout->setColAlignment(
+        layout = new GridLayout(Orientation::Horizontal, 2,
+                                 Alignment::Middle, 15, 5);
+        layout->set_col_alignment(
             { Alignment::Maximum, Alignment::Fill });
-        layout->setSpacing(0, 10);
-        window->setLayout(layout);
-        window->setPosition(Vector2i(425, 500));
+        layout->set_spacing(0, 10);
+        window->set_layout(layout);
+        window->set_position(Vector2i(425, 500));
         new Label(window, "Combined: ");
-        b = new Button(window, "ColorWheel", ENTYPO_ICON_500PX);
+        b = new Button(window, "ColorWheel", FA_INFINITY);
         new Label(window, "Red: ");
-        auto redIntBox = new IntBox<int>(window);
-        redIntBox->setEditable(false);
+        auto red_int_box = new IntBox<int>(window);
+        red_int_box->set_editable(false);
         new Label(window, "Green: ");
-        auto greenIntBox = new IntBox<int>(window);
-        greenIntBox->setEditable(false);
+        auto green_int_box = new IntBox<int>(window);
+        green_int_box->set_editable(false);
         new Label(window, "Blue: ");
-        auto blueIntBox = new IntBox<int>(window);
-        blueIntBox->setEditable(false);
+        auto blue_int_box = new IntBox<int>(window);
+        blue_int_box->set_editable(false);
         new Label(window, "Alpha: ");
-        auto alphaIntBox = new IntBox<int>(window);
-        cp->setCallback([b,redIntBox,blueIntBox,greenIntBox,alphaIntBox](const Color &c) {
-            b->setBackgroundColor(c);
-            b->setTextColor(c.contrastingColor());
-            int red = (int) (c.r() * 255.0f);
-            redIntBox->setValue(red);
-            int green = (int) (c.g() * 255.0f);
-            greenIntBox->setValue(green);
-            int blue = (int) (c.b() * 255.0f);
-            blueIntBox->setValue(blue);
-            int alpha = (int) (c.w() * 255.0f);
-            alphaIntBox->setValue(alpha);
+        auto alpha_int_box = new IntBox<int>(window);
 
+        cp->set_callback([b,red_int_box,blue_int_box,green_int_box,alpha_int_box](const Color &c) {
+            b->set_background_color(c);
+            b->set_text_color(c.contrasting_color());
+            int red = (int) (c.r() * 255.0f);
+            red_int_box->set_value(red);
+            int green = (int) (c.g() * 255.0f);
+            green_int_box->set_value(green);
+            int blue = (int) (c.b() * 255.0f);
+            blue_int_box->set_value(blue);
+            int alpha = (int) (c.w() * 255.0f);
+            alpha_int_box->set_value(alpha);
         });
 
-        performLayout();
+        perform_layout();
 
         /* All NanoGUI widgets are initialized at this point. Now
-           create an OpenGL shader to draw the main window contents.
+           create shaders to draw the main window contents.
 
-           NanoGUI comes with a simple Eigen-based wrapper around OpenGL 3,
-           which eliminates most of the tedious and error-prone shader and
-           buffer object management.
+           NanoGUI comes with a simple wrapper around OpenGL 3, which
+           eliminates most of the tedious and error-prone shader and buffer
+           object management.
         */
 
-        mShader.init(
+        m_render_pass = new RenderPass({ this });
+        m_render_pass->set_clear_color(0, Color(0.3f, 0.3f, 0.32f, 1.f));
+
+        m_shader = new Shader(
+            m_render_pass,
+
             /* An identifying name */
             "a_simple_shader",
 
-            /* Vertex shader */
-            "#version 330\n"
-            "uniform mat4 modelViewProj;\n"
-            "in vec3 position;\n"
-            "void main() {\n"
-            "    gl_Position = modelViewProj * vec4(position, 1.0);\n"
-            "}",
+#if defined(NANOGUI_USE_OPENGL)
+            R"(/* Vertex shader */
+            #version 330
+            uniform mat4 mvp;
+            in vec3 position;
+            void main() {
+                gl_Position = mvp * vec4(position, 1.0);
+            })",
 
             /* Fragment shader */
-            "#version 330\n"
-            "out vec4 color;\n"
-            "uniform float intensity;\n"
-            "void main() {\n"
-            "    color = vec4(vec3(intensity), 1.0);\n"
-            "}"
+            R"(#version 330
+            out vec4 color;
+            uniform float intensity;
+            void main() {
+                color = vec4(vec3(intensity), 1.0);
+            })"
+#elif defined(NANOGUI_USE_GLES)
+            R"(/* Vertex shader */
+            precision highp float;
+            uniform mat4 mvp;
+            attribute vec3 position;
+            void main() {
+                gl_Position = mvp * vec4(position, 1.0);
+            })",
+
+            /* Fragment shader */
+            R"(precision highp float;
+            uniform float intensity;
+            void main() {
+                gl_FragColor = vec4(vec3(intensity), 1.0);
+            })"
+#elif defined(NANOGUI_USE_METAL)
+            R"(using namespace metal;
+            struct VertexOut {
+                float4 position [[position]];
+            };
+
+            vertex VertexOut vertex_main(const device packed_float3 *position,
+                                         constant float4x4 &mvp,
+                                         uint id [[vertex_id]]) {
+                VertexOut vert;
+                vert.position = mvp * float4(position[id], 1.f);
+                return vert;
+            })",
+
+            /* Fragment shader */
+            R"(using namespace metal;
+            fragment float4 fragment_main(const constant float &intensity) {
+                return float4(intensity);
+            })"
+#endif
         );
 
-        MatrixXu indices(3, 2); /* Draw 2 triangles */
-        indices.col(0) << 0, 1, 2;
-        indices.col(1) << 2, 3, 0;
+        uint32_t indices[3*2] = {
+            0, 1, 2,
+            2, 3, 0
+        };
 
-        MatrixXf positions(3, 4);
-        positions.col(0) << -1, -1, 0;
-        positions.col(1) <<  1, -1, 0;
-        positions.col(2) <<  1,  1, 0;
-        positions.col(3) << -1,  1, 0;
+        float positions[3*4] = {
+            -1.f, -1.f, 0.f,
+            1.f, -1.f, 0.f,
+            1.f, 1.f, 0.f,
+            -1.f, 1.f, 0.f
+        };
 
-        mShader.bind();
-        mShader.uploadIndices(indices);
-        mShader.uploadAttrib("position", positions);
-        mShader.setUniform("intensity", 0.5f);
+        m_shader->set_buffer("indices", VariableType::UInt32, {3*2}, indices);
+        m_shader->set_buffer("position", VariableType::Float32, {4, 3}, positions);
+        m_shader->set_uniform("intensity", 0.5f);
     }
 
-    ~ExampleApplication() {
-        mShader.free();
-    }
-
-    virtual bool keyboardEvent(int key, int scancode, int action, int modifiers) {
-        if (Screen::keyboardEvent(key, scancode, action, modifiers))
+    virtual bool keyboard_event(int key, int scancode, int action, int modifiers) {
+        if (Screen::keyboard_event(key, scancode, action, modifiers))
             return true;
         if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
-            setVisible(false);
+            set_visible(false);
             return true;
         }
         return false;
@@ -578,36 +540,36 @@ public:
 
     virtual void draw(NVGcontext *ctx) {
         /* Animate the scrollbar */
-        mProgress->setValue(std::fmod((float) glfwGetTime() / 10, 1.0f));
+        m_progress->set_value(std::fmod((float) glfwGetTime() / 10, 1.0f));
 
         /* Draw the user interface */
         Screen::draw(ctx);
     }
 
-    virtual void drawContents() {
-        using namespace nanogui;
+    virtual void draw_contents() {
+        Matrix4f mvp = Matrix4f::scale(Vector3f(
+                           (float) m_size.y() / (float) m_size.x() * 0.25f, 0.25f, 0.25f)) *
+                       Matrix4f::rotate(Vector3f(0, 0, 1), (float) glfwGetTime());
 
-        /* Draw the window contents using OpenGL */
-        mShader.bind();
+        m_shader->set_uniform("mvp", mvp);
 
-        Matrix4f mvp;
-        mvp.setIdentity();
-        mvp.topLeftCorner<3,3>() = Matrix3f(Eigen::AngleAxisf((float) glfwGetTime(),  Vector3f::UnitZ())) * 0.25f;
+        m_render_pass->resize(framebuffer_size());
+        m_render_pass->begin();
 
-        mvp.row(0) *= (float) mSize.y() / (float) mSize.x();
+        m_shader->begin();
+        m_shader->draw_array(Shader::PrimitiveType::Triangle, 0, 6, true);
+        m_shader->end();
 
-        mShader.setUniform("modelViewProj", mvp);
-
-        /* Draw 2 triangles starting at index 0 */
-        mShader.drawIndexed(GL_TRIANGLES, 0, 2);
+        m_render_pass->end();
     }
 private:
-    nanogui::ProgressBar *mProgress;
-    nanogui::GLShader mShader;
+    ProgressBar *m_progress;
+    ref<Shader> m_shader;
+    ref<RenderPass> m_render_pass;
 
-    using imagesDataType = vector<pair<GLTexture, GLTexture::handleType>>;
-    imagesDataType mImagesData;
-    int mCurrentImage;
+    using ImageHolder = std::unique_ptr<uint8_t[], void(*)(void*)>;
+    std::vector<std::pair<ref<Texture>, ImageHolder>> m_images;
+    int m_current_image;
 };
 
 int main(int /* argc */, char ** /* argv */) {
@@ -615,21 +577,24 @@ int main(int /* argc */, char ** /* argv */) {
         nanogui::init();
 
         /* scoped variables */ {
-            nanogui::ref<ExampleApplication> app = new ExampleApplication();
-            app->drawAll();
-            app->setVisible(true);
-            nanogui::mainloop();
+            ref<ExampleApplication> app = new ExampleApplication();
+            app->dec_ref();
+            app->draw_all();
+            app->set_visible(true);
+            nanogui::mainloop(1 / 60.f * 1000);
         }
 
         nanogui::shutdown();
-    } catch (const std::runtime_error &e) {
+    } catch (const std::exception &e) {
         std::string error_msg = std::string("Caught a fatal error: ") + std::string(e.what());
         #if defined(_WIN32)
             MessageBoxA(nullptr, error_msg.c_str(), NULL, MB_ICONERROR | MB_OK);
         #else
-            std::cerr << error_msg << endl;
+            std::cerr << error_msg << std::endl;
         #endif
         return -1;
+    } catch (...) {
+        std::cerr << "Caught an unknown error!" << std::endl;
     }
 
     return 0;

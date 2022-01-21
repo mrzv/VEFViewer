@@ -11,96 +11,84 @@
 
 #include <nanogui/popupbutton.h>
 #include <nanogui/theme.h>
+#include <nanogui/screen.h>
 #include <nanogui/opengl.h>
-#include <nanogui/serializer/core.h>
 
 NAMESPACE_BEGIN(nanogui)
 
-PopupButton::PopupButton(Widget *parent, const std::string &caption, int buttonIcon)
-    : Button(parent, caption, buttonIcon) {
+PopupButton::PopupButton(Widget *parent, const std::string &caption, int button_icon)
+    : Button(parent, caption, button_icon) {
 
-    mChevronIcon = mTheme->mPopupChevronRightIcon;
+    m_chevron_icon = m_theme->m_popup_chevron_right_icon;
 
-    setFlags(Flags::ToggleButton | Flags::PopupButton);
+    set_flags(Flags::ToggleButton | Flags::PopupButton);
 
-    Window *parentWindow = window();
-    mPopup = new Popup(parentWindow->parent(), window());
-    mPopup->setSize(Vector2i(320, 250));
-    mPopup->setVisible(false);
+    m_popup = new Popup(screen(), window());
+    m_popup->set_size(Vector2i(320, 250));
+    m_popup->set_visible(false);
 
-    mIconExtraScale = 0.8f;// widget override
+    m_icon_extra_scale = 0.8f; // widget override
 }
 
-PopupButton::~PopupButton() {
-    mPopup->setVisible(false);
-}
-
-Vector2i PopupButton::preferredSize(NVGcontext *ctx) const {
-    return Button::preferredSize(ctx) + Vector2i(15, 0);
+Vector2i PopupButton::preferred_size(NVGcontext *ctx) const {
+    return Button::preferred_size(ctx) + Vector2i(15, 0);
 }
 
 void PopupButton::draw(NVGcontext* ctx) {
-    if (!mEnabled && mPushed)
-        mPushed = false;
+    if (!m_enabled && m_pushed)
+        m_pushed = false;
 
-    mPopup->setVisible(mPushed);
+    m_popup->set_visible(m_pushed);
     Button::draw(ctx);
 
-    if (mChevronIcon) {
-        auto icon = utf8(mChevronIcon);
-        NVGcolor textColor =
-            mTextColor.w() == 0 ? mTheme->mTextColor : mTextColor;
+    if (m_chevron_icon) {
+        auto icon = utf8(m_chevron_icon);
+        NVGcolor text_color =
+            m_text_color.w() == 0 ? m_theme->m_text_color : m_text_color;
 
-        nvgFontSize(ctx, (mFontSize < 0 ? mTheme->mButtonFontSize : mFontSize) * icon_scale());
+        nvgFontSize(ctx, (m_font_size < 0 ? m_theme->m_button_font_size : m_font_size) * icon_scale());
         nvgFontFace(ctx, "icons");
-        nvgFillColor(ctx, mEnabled ? textColor : mTheme->mDisabledTextColor);
+        nvgFillColor(ctx, m_enabled ? text_color : NVGcolor(m_theme->m_disabled_text_color));
         nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 
         float iw = nvgTextBounds(ctx, 0, 0, icon.data(), nullptr, nullptr);
-        Vector2f iconPos(0, mPos.y() + mSize.y() * 0.5f - 1);
+        Vector2f icon_pos(0, m_pos.y() + m_size.y() * 0.5f - 1);
 
-        if (mPopup->side() == Popup::Right)
-            iconPos[0] = mPos.x() + mSize.x() - iw - 8;
+        if (m_popup->side() == Popup::Right)
+            icon_pos[0] = m_pos.x() + m_size.x() - iw - 8;
         else
-            iconPos[0] = mPos.x() + 8;
+            icon_pos[0] = m_pos.x() + 8;
 
-        nvgText(ctx, iconPos.x(), iconPos.y(), icon.data(), nullptr);
+        nvgText(ctx, icon_pos.x(), icon_pos.y(), icon.data(), nullptr);
     }
 }
 
-void PopupButton::performLayout(NVGcontext *ctx) {
-    Widget::performLayout(ctx);
+void PopupButton::perform_layout(NVGcontext *ctx) {
+    Widget::perform_layout(ctx);
 
-    const Window *parentWindow = window();
+    const Window *parent_window = window();
 
-    int posY = absolutePosition().y() - parentWindow->position().y() + mSize.y() /2;
-    if (mPopup->side() == Popup::Right)
-        mPopup->setAnchorPos(Vector2i(parentWindow->width() + 15, posY));
-    else
-        mPopup->setAnchorPos(Vector2i(0 - 15, posY));
+    int anchor_size = m_popup->anchor_size();
+
+    if (parent_window) {
+        int pos_y = absolute_position().y() - parent_window->position().y() + m_size.y() / 2;
+        if (m_popup->side() == Popup::Right)
+            m_popup->set_anchor_pos(Vector2i(parent_window->width() + anchor_size, pos_y));
+        else
+            m_popup->set_anchor_pos(Vector2i(-anchor_size, pos_y));
+    } else {
+        m_popup->set_position(absolute_position() + Vector2i(width() + anchor_size + 1,  m_size.y() / 2 - anchor_size));
+    }
 }
 
-void PopupButton::setSide(Popup::Side side) {
-    if (mPopup->side() == Popup::Right &&
-        mChevronIcon == mTheme->mPopupChevronRightIcon)
-        setChevronIcon(mTheme->mPopupChevronLeftIcon);
-    else if (mPopup->side() == Popup::Left &&
-             mChevronIcon == mTheme->mPopupChevronLeftIcon)
-        setChevronIcon(mTheme->mPopupChevronRightIcon);
-    mPopup->setSide(side);
-}
-
-void PopupButton::save(Serializer &s) const {
-    Button::save(s);
-    s.set("chevronIcon", mChevronIcon);
-}
-
-bool PopupButton::load(Serializer &s) {
-    if (!Button::load(s))
-        return false;
-    if (!s.get("chevronIcon", mChevronIcon))
-        return false;
-    return true;
+void PopupButton::set_side(Popup::Side side) {
+    if (m_popup->side() == Popup::Right &&
+        m_chevron_icon == m_theme->m_popup_chevron_right_icon)
+        set_chevron_icon(m_theme->m_popup_chevron_left_icon);
+    else if (m_popup->side() == Popup::Left &&
+             m_chevron_icon == m_theme->m_popup_chevron_left_icon)
+        set_chevron_icon(m_theme->m_popup_chevron_right_icon);
+    m_popup->set_side(side);
 }
 
 NAMESPACE_END(nanogui)

@@ -49,80 +49,50 @@ public:
              const std::function<void(bool)> &callback = std::function<void(bool)>());
 
     /// The caption of this CheckBox.
-    const std::string &caption() const { return mCaption; }
+   const std::string &caption() const { return m_caption; }
 
     /// Sets the caption of this CheckBox.
-    void setCaption(const std::string &caption) { mCaption = caption; }
+    void set_caption(const std::string &caption) { m_caption = caption; }
 
     /// Whether or not this CheckBox is currently checked.
-    const bool &checked() const { return mChecked; }
+    const bool &checked() const { return m_checked; }
 
     /// Sets whether or not this CheckBox is currently checked.
-    void setChecked(const bool &checked) { mChecked = checked; }
+    void set_checked(const bool &checked) { m_checked = checked; }
 
-    /// Whether or not this CheckBox is currently pushed.  See \ref nanogui::CheckBox::mPushed.
-    const bool &pushed() const { return mPushed; }
-
-    /// Sets whether or not this CheckBox is currently pushed.  See \ref nanogui::CheckBox::mPushed.
-    void setPushed(const bool &pushed) { mPushed = pushed; }
+    /// Whether or not this CheckBox is currently pushed.  See \ref nanogui::CheckBox::m_pushed.
+    const bool &pushed() const { return m_pushed; }
+    void set_pushed(const bool &pushed) { m_pushed = pushed; }
 
     /// Returns the current callback of this CheckBox.
-    std::function<void(bool)> callback() const { return mCallback; }
+    std::function<void(bool)> callback() const { return m_callback; }
 
     /// Sets the callback to be executed when this CheckBox is checked / unchecked.
-    void setCallback(const std::function<void(bool)> &callback) { mCallback = callback; }
+    void set_callback(const std::function<void(bool)> &callback) { m_callback = callback; }
 
-    /**
-     * The mouse button callback will return ``true`` when all three conditions are met:
-     *
-     * 1. This CheckBox is "enabled" (see \ref nanogui::Widget::mEnabled).
-     * 2. ``p`` is inside this CheckBox.
-     * 3. ``button`` is ``GLFW_MOUSE_BUTTON_1`` (left mouse click).
-     *
-     * Since a mouse button event is issued for both when the mouse is pressed, as well
-     * as released, this function sets \ref nanogui::CheckBox::mPushed to ``true`` when
-     * parameter ``down == true``.  When the second event (``down == false``) is fired,
-     * \ref nanogui::CheckBox::mChecked is inverted and \ref nanogui::CheckBox::mCallback
-     * is called.
-     *
-     * That is, the callback provided is only called when the mouse button is released,
-     * **and** the click location remains within the CheckBox boundaries.  If the user
-     * clicks on the CheckBox and releases away from the bounds of the CheckBox,
-     * \ref nanogui::CheckBox::mPushed is simply set back to ``false``.
-     */
-    virtual bool mouseButtonEvent(const Vector2i &p, int button, bool down, int modifiers) override;
+    /// Mouse button event processing for this check box
+    virtual bool mouse_button_event(const Vector2i &p, int button, bool down, int modifiers) override;
 
     /// The preferred size of this CheckBox.
-    virtual Vector2i preferredSize(NVGcontext *ctx) const override;
+    virtual Vector2i preferred_size(NVGcontext *ctx) const override;
 
     /// Draws this CheckBox.
     virtual void draw(NVGcontext *ctx) override;
-
-    /// Saves this CheckBox to the specified Serializer.
-    virtual void save(Serializer &s) const override;
-
-    /// Loads the state of the specified Serializer to this CheckBox.
-    virtual bool load(Serializer &s) override;
-
 protected:
     /// The caption text of this CheckBox.
-    std::string mCaption;
-
+    std::string m_caption;
     /**
      * Internal tracking variable to distinguish between mouse click and release.
-     * \ref nanogui::CheckBox::mCallback is only called upon release.  See
-     * \ref nanogui::CheckBox::mouseButtonEvent for specific conditions.
+     * \ref nanogui::CheckBox::m_callback is only called upon release.  See
+     * \ref nanogui::CheckBox::mouse_button_event for specific conditions.
      */
-    bool mPushed;
+    bool m_pushed;
 
     /// Whether or not this CheckBox is currently checked or unchecked.
-    bool mChecked;
+    bool m_checked;
 
-    /// The function to execute when \ref nanogui::CheckBox::mChecked is changed.
-    std::function<void(bool)> mCallback;
-
-public:
-    EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+    /// The function to execute when \ref nanogui::CheckBox::m_checked is changed.
+    std::function<void(bool)> m_callback;
 };
 
 NAMESPACE_END(nanogui)

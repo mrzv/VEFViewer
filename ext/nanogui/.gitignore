@@ -1,4 +1,3 @@
-ext/pybind11*.a
 *.exe
 *.lib
 *.cmake
@@ -15,18 +14,29 @@ rules.ninja
 Makefile
 bin2c
 example[1-9]
+example[1-9].bc
+example[1-9].wasm
+example[1-9].js
+example[1-9].exe
 example_icons
+example_icons.bc
+example_icons.js
+example_icons.wasm
+example_icons.exe
 icons
 *~
 nanogui*.so
 nanogui*.pyd
 libnanogui.so
+libnanogui.a
+libnanogui.bc
 libnanogui.dylib
+*.metallib
 .vscode/
 # html documentation specific
 *.pyc
 docs/_build
-docs/_doxygen
+docs/doxyoutput
 docs/api
 
 # entypo update generation
@@ -34,3 +44,6 @@ docs/api
 # should not ever be needed again unless there are new
 # icons added :)
 resources/nanogui-entypo
+
+compile_commands.json
+.clangd

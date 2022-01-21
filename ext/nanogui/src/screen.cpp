@@ -16,8 +16,14 @@
 #include <nanogui/opengl.h>
 #include <nanogui/window.h>
 #include <nanogui/popup.h>
+#include <nanogui/metal.h>
 #include <map>
 #include <iostream>
+
+#if defined(EMSCRIPTEN)
+#  include <emscripten/emscripten.h>
+#  include <emscripten/html5.h>
+#endif
 
 #if defined(_WIN32)
 #  ifndef NOMINMAX
@@ -27,7 +33,7 @@
 
 #  ifndef WIN32_LEAN_AND_MEAN
 #    define WIN32_LEAN_AND_MEAN
-#  endif
+# endif
 #  include <windows.h>
 
 #  define GLFW_EXPOSE_NATIVE_WGL
@@ -36,155 +42,227 @@
 #endif
 
 /* Allow enforcing the GL2 implementation of NanoVG */
-#define NANOVG_GL3_IMPLEMENTATION
-#include <nanovg_gl.h>
+
+#if defined(NANOGUI_USE_OPENGL) || defined(NANOGUI_USE_GLES)
+#  if defined(NANOGUI_USE_OPENGL)
+#    define NANOVG_GL3_IMPLEMENTATION
+#  elif defined(NANOGUI_USE_GLES)
+#    define NANOVG_GLES2_IMPLEMENTATION
+#  endif
+#  include <nanovg_gl.h>
+#  include "opengl_check.h"
+#elif defined(NANOGUI_USE_METAL)
+#  include <nanovg_mtl.h>
+#endif
+
+#if defined(__APPLE__)
+#  define GLFW_EXPOSE_NATIVE_COCOA 1
+#  include <GLFW/glfw3native.h>
+#endif
+
+#if !defined(GL_RGBA_FLOAT_MODE)
+#  define GL_RGBA_FLOAT_MODE 0x8820
+#endif
 
 NAMESPACE_BEGIN(nanogui)
 
 std::map<GLFWwindow *, Screen *> __nanogui_screens;
 
 #if defined(NANOGUI_GLAD)
-static bool gladInitialized = false;
+static bool glad_initialized = false;
 #endif
 
 /* Calculate pixel ratio for hi-dpi devices. */
 static float get_pixel_ratio(GLFWwindow *window) {
-#if defined(_WIN32)
-    HWND hWnd = glfwGetWin32Window(window);
-    HMONITOR monitor = nullptr;
-    #if defined(MONITOR_DEFAULTTONEAREST)
-        monitor = MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST);
-    #else
-        static HMONITOR (WINAPI *MonitorFromWindow_)(HWND, DWORD) = nullptr;
-        static bool MonitorFromWindow_tried = false;
-        if (!MonitorFromWindow_tried) {
-            auto user32 = LoadLibrary(TEXT("user32"));
-            if (user32)
-                MonitorFromWindow_ = (decltype(MonitorFromWindow_)) GetProcAddress(user32, "MonitorFromWindow");
-            MonitorFromWindow_tried = true;
-        }
-        if (MonitorFromWindow_)
-            monitor = MonitorFromWindow_(hWnd, 2);
-    #endif  // defined(MONITOR_DEFAULTTONEAREST)
-    /* The following function only exists on Windows 8.1+, but we don't want to make that a dependency */
-    static HRESULT (WINAPI *GetDpiForMonitor_)(HMONITOR, UINT, UINT*, UINT*) = nullptr;
-    static bool GetDpiForMonitor_tried = false;
-
-    if (!GetDpiForMonitor_tried) {
-        auto shcore = LoadLibrary(TEXT("shcore"));
-        if (shcore)
-            GetDpiForMonitor_ = (decltype(GetDpiForMonitor_)) GetProcAddress(shcore, "GetDpiForMonitor");
-        GetDpiForMonitor_tried = true;
-    }
-
-    if (GetDpiForMonitor_ && monitor) {
-        uint32_t dpiX, dpiY;
-        if (GetDpiForMonitor_(monitor, 0 /* effective DPI */, &dpiX, &dpiY) == S_OK)
-            return dpiX / 96.0;
-    }
-    return 1.f;
-#elif defined(__linux__)
-    (void) window;
-
-    float ratio = 1.0f;
-    FILE *fp;
-    /* Try to read the pixel ratio from KDEs config */
-    auto currentDesktop = std::getenv("XDG_CURRENT_DESKTOP");
-    if (currentDesktop && currentDesktop == std::string("KDE")) {
-        fp = popen("kreadconfig5 --group KScreen --key ScaleFactor", "r");
-        if (!fp)
-            return 1;
-
-        if (fscanf(fp, "%f", &ratio) != 1)
-            return 1;
-    } else {
-        /* Try to read the pixel ratio from GTK */
-        fp = popen("gsettings get org.gnome.desktop.interface scaling-factor", "r");
-        if (!fp)
-            return 1;
-
-        int ratioInt = 1;
-        if (fscanf(fp, "uint32 %i", &ratioInt) != 1)
-            return 1;
-        ratio = ratioInt;
-    }
-    if (pclose(fp) != 0)
-        return 1;
-    return ratio >= 1 ? ratio : 1;
-
+#if defined(EMSCRIPTEN)
+    return emscripten_get_device_pixel_ratio();
 #else
-    Vector2i fbSize, size;
-    glfwGetFramebufferSize(window, &fbSize[0], &fbSize[1]);
-    glfwGetWindowSize(window, &size[0], &size[1]);
-    return (float)fbSize[0] / (float)size[0];
+    float xscale, yscale;
+    glfwGetWindowContentScale(window, &xscale, &yscale);
+    return xscale;
 #endif
 }
 
+#if defined(EMSCRIPTEN)
+static EM_BOOL nanogui_emscripten_resize_callback(int eventType, const EmscriptenUiEvent *, void *) {
+    double ratio = emscripten_get_device_pixel_ratio();
+
+    int w1, h1;
+    emscripten_get_canvas_element_size("#canvas", &w1, &h1);
+
+    double w2, h2;
+    emscripten_get_element_css_size("#canvas", &w2, &h2);
+
+    double w3 = w2 * ratio, h3 = h2 * ratio;
+
+    if (w1 != (int) w3 || h1 != (int) h3)
+        emscripten_set_canvas_element_size("#canvas", w3, h3);
+
+    for (auto it: __nanogui_screens) {
+        Screen *screen = it.second;
+        screen->resize_event(Vector2i((int) w2, (int) h2));
+        screen->redraw();
+    }
+
+    return true;
+}
+#endif
+
 Screen::Screen()
-    : Widget(nullptr), mGLFWWindow(nullptr), mNVGContext(nullptr),
-      mCursor(Cursor::Arrow), mBackground(0.3f, 0.3f, 0.32f, 1.f),
-      mShutdownGLFWOnDestruct(false), mFullscreen(false) {
-    memset(mCursors, 0, sizeof(GLFWcursor *) * (int) Cursor::CursorCount);
+    : Widget(nullptr), m_glfw_window(nullptr), m_nvg_context(nullptr),
+      m_cursor(Cursor::Arrow), m_background(0.3f, 0.3f, 0.32f, 1.f),
+      m_shutdown_glfw(false), m_fullscreen(false), m_depth_buffer(false),
+      m_stencil_buffer(false), m_float_buffer(false), m_redraw(false) {
+    memset(m_cursors, 0, sizeof(GLFWcursor *) * (size_t) Cursor::CursorCount);
+#if defined(NANOGUI_USE_OPENGL)
+    GLint n_stencil_bits = 0, n_depth_bits = 0;
+    GLboolean float_mode;
+    CHK(glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER,
+        GL_DEPTH, GL_FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE, &n_depth_bits));
+    CHK(glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER,
+        GL_STENCIL, GL_FRAMEBUFFER_ATTACHMENT_STENCIL_SIZE, &n_stencil_bits));
+    CHK(glGetBooleanv(GL_RGBA_FLOAT_MODE, &float_mode));
+    m_depth_buffer = n_depth_bits > 0;
+    m_stencil_buffer = n_stencil_bits > 0;
+    m_float_buffer = (bool) float_mode;
+#endif
 }
 
 Screen::Screen(const Vector2i &size, const std::string &caption, bool resizable,
-               bool fullscreen, int colorBits, int alphaBits, int depthBits,
-               int stencilBits, int nSamples,
-               unsigned int glMajor, unsigned int glMinor)
-    : Widget(nullptr), mGLFWWindow(nullptr), mNVGContext(nullptr),
-      mCursor(Cursor::Arrow), mBackground(0.3f, 0.3f, 0.32f, 1.f), mCaption(caption),
-      mShutdownGLFWOnDestruct(false), mFullscreen(fullscreen) {
-    memset(mCursors, 0, sizeof(GLFWcursor *) * (int) Cursor::CursorCount);
+               bool fullscreen, bool depth_buffer, bool stencil_buffer,
+               bool float_buffer, unsigned int gl_major, unsigned int gl_minor)
+    : Widget(nullptr), m_glfw_window(nullptr), m_nvg_context(nullptr),
+      m_cursor(Cursor::Arrow), m_background(0.3f, 0.3f, 0.32f, 1.f), m_caption(caption),
+      m_shutdown_glfw(false), m_fullscreen(fullscreen), m_depth_buffer(depth_buffer),
+      m_stencil_buffer(stencil_buffer), m_float_buffer(float_buffer), m_redraw(false) {
+    memset(m_cursors, 0, sizeof(GLFWcursor *) * (int) Cursor::CursorCount);
 
-    /* Request a forward compatible OpenGL glMajor.glMinor core profile context.
+#if defined(NANOGUI_USE_OPENGL)
+    glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_API);
+
+    /* Request a forward compatible OpenGL gl_major.gl_minor core profile context.
        Default value is an OpenGL 3.3 core profile context. */
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, glMajor);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, glMinor);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, gl_major);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, gl_minor);
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+#elif defined(NANOGUI_USE_GLES)
+    glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_ES_API);
+    glfwWindowHint(GLFW_CONTEXT_CREATION_API, GLFW_EGL_CONTEXT_API);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, NANOGUI_GLES_VERSION);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
+#elif defined(NANOGUI_USE_METAL)
+    glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+    m_stencil_buffer = stencil_buffer = false;
+#else
+#  error Did not select a graphics API!
+#endif
 
-    glfwWindowHint(GLFW_SAMPLES, nSamples);
-    glfwWindowHint(GLFW_RED_BITS, colorBits);
-    glfwWindowHint(GLFW_GREEN_BITS, colorBits);
-    glfwWindowHint(GLFW_BLUE_BITS, colorBits);
-    glfwWindowHint(GLFW_ALPHA_BITS, alphaBits);
-    glfwWindowHint(GLFW_STENCIL_BITS, stencilBits);
-    glfwWindowHint(GLFW_DEPTH_BITS, depthBits);
+    int color_bits = 8, depth_bits = 0, stencil_bits = 0;
+
+    if (stencil_buffer && !depth_buffer)
+        throw std::runtime_error(
+            "Screen::Screen(): stencil_buffer = True requires depth_buffer = True");
+    if (depth_buffer)
+        depth_bits = 32;
+    if (stencil_buffer) {
+        depth_bits = 24;
+        stencil_bits = 8;
+    }
+    if (m_float_buffer)
+        color_bits = 16;
+
+    glfwWindowHint(GLFW_RED_BITS, color_bits);
+    glfwWindowHint(GLFW_GREEN_BITS, color_bits);
+    glfwWindowHint(GLFW_BLUE_BITS, color_bits);
+    glfwWindowHint(GLFW_ALPHA_BITS, color_bits);
+    glfwWindowHint(GLFW_STENCIL_BITS, stencil_bits);
+    glfwWindowHint(GLFW_DEPTH_BITS, depth_bits);
+
+#if (defined(NANOGUI_USE_OPENGL) || defined(NANOGUI_USE_METAL)) && defined(GLFW_FLOATBUFFER)
+    glfwWindowHint(GLFW_FLOATBUFFER, m_float_buffer ? GL_TRUE : GL_FALSE);
+#else
+    m_float_buffer = false;
+#endif
+
     glfwWindowHint(GLFW_VISIBLE, GL_FALSE);
     glfwWindowHint(GLFW_RESIZABLE, resizable ? GL_TRUE : GL_FALSE);
+    glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
 
-    if (fullscreen) {
-        GLFWmonitor *monitor = glfwGetPrimaryMonitor();
-        const GLFWvidmode *mode = glfwGetVideoMode(monitor);
-        mGLFWWindow = glfwCreateWindow(mode->width, mode->height,
-                                       caption.c_str(), monitor, nullptr);
-    } else {
-        mGLFWWindow = glfwCreateWindow(size.x(), size.y(),
-                                       caption.c_str(), nullptr, nullptr);
+    for (int i = 0; i < 2; ++i) {
+        if (fullscreen) {
+            GLFWmonitor *monitor = glfwGetPrimaryMonitor();
+            const GLFWvidmode *mode = glfwGetVideoMode(monitor);
+            m_glfw_window = glfwCreateWindow(mode->width, mode->height,
+                                             caption.c_str(), monitor, nullptr);
+        } else {
+            m_glfw_window = glfwCreateWindow(size.x(), size.y(),
+                                             caption.c_str(), nullptr, nullptr);
+        }
+
+        if (m_glfw_window == nullptr && m_float_buffer) {
+            m_float_buffer = false;
+#if defined(GLFW_FLOATBUFFER)
+            glfwWindowHint(GLFW_FLOATBUFFER, GL_FALSE);
+#endif
+            fprintf(stderr, "Could not allocate floating point framebuffer, retrying without..\n");
+        } else {
+            break;
+        }
     }
 
-    if (!mGLFWWindow)
+    if (!m_glfw_window) {
+        (void) gl_major; (void) gl_minor;
+#if defined(NANOGUI_USE_OPENGL)
         throw std::runtime_error("Could not create an OpenGL " +
-                                 std::to_string(glMajor) + "." +
-                                 std::to_string(glMinor) + " context!");
+                                 std::to_string(gl_major) + "." +
+                                 std::to_string(gl_minor) + " context!");
+#elif defined(NANOGUI_USE_GLES)
+        throw std::runtime_error("Could not create a GLES 2 context!");
+#elif defined(NANOGUI_USE_METAL)
+        throw std::runtime_error(
+            "Could not create a GLFW window for rendering using Metal!");
+#endif
+    }
 
-    glfwMakeContextCurrent(mGLFWWindow);
+#if defined(NANOGUI_USE_OPENGL) || defined(NANOGUI_USE_GLES)
+    glfwMakeContextCurrent(m_glfw_window);
+#endif
+
+    glfwSetInputMode(m_glfw_window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
 
 #if defined(NANOGUI_GLAD)
-    if (!gladInitialized) {
-        gladInitialized = true;
+    if (!glad_initialized) {
+        glad_initialized = true;
         if (!gladLoadGLLoader((GLADloadproc) glfwGetProcAddress))
             throw std::runtime_error("Could not initialize GLAD!");
         glGetError(); // pull and ignore unhandled errors like GL_INVALID_ENUM
     }
 #endif
 
-    glfwGetFramebufferSize(mGLFWWindow, &mFBSize[0], &mFBSize[1]);
-    glViewport(0, 0, mFBSize[0], mFBSize[1]);
-    glClearColor(mBackground[0], mBackground[1], mBackground[2], mBackground[3]);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+#if defined(NANOGUI_USE_OPENGL)
+    if (m_float_buffer) {
+      GLboolean float_mode;
+      CHK(glGetBooleanv(GL_RGBA_FLOAT_MODE, &float_mode));
+      if (!float_mode) {
+        fprintf(stderr, "Could not allocate floating point framebuffer.\n");
+        m_float_buffer = false;
+      }
+    }
+#endif
+
+    glfwGetFramebufferSize(m_glfw_window, &m_fbsize[0], &m_fbsize[1]);
+
+#if defined(NANOGUI_USE_OPENGL) || defined(NANOGUI_USE_GLES)
+    CHK(glViewport(0, 0, m_fbsize[0], m_fbsize[1]));
+    CHK(glClearColor(m_background[0], m_background[1],
+                     m_background[2], m_background[3]));
+    CHK(glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT |
+                GL_STENCIL_BUFFER_BIT));
+
     glfwSwapInterval(0);
-    glfwSwapBuffers(mGLFWWindow);
+    glfwSwapBuffers(m_glfw_window);
+#endif
 
 #if defined(__APPLE__)
     /* Poll for events once before starting a potentially
@@ -196,75 +274,75 @@ Screen::Screen(const Vector2i &size, const std::string &caption, bool resizable,
 #endif
 
     /* Propagate GLFW events to the appropriate Screen instance */
-    glfwSetCursorPosCallback(mGLFWWindow,
+    glfwSetCursorPosCallback(m_glfw_window,
         [](GLFWwindow *w, double x, double y) {
             auto it = __nanogui_screens.find(w);
             if (it == __nanogui_screens.end())
                 return;
             Screen *s = it->second;
-            if (!s->mProcessEvents)
+            if (!s->m_process_events)
                 return;
-            s->cursorPosCallbackEvent(x, y);
+            s->cursor_pos_callback_event(x, y);
         }
     );
 
-    glfwSetMouseButtonCallback(mGLFWWindow,
+    glfwSetMouseButtonCallback(m_glfw_window,
         [](GLFWwindow *w, int button, int action, int modifiers) {
             auto it = __nanogui_screens.find(w);
             if (it == __nanogui_screens.end())
                 return;
             Screen *s = it->second;
-            if (!s->mProcessEvents)
+            if (!s->m_process_events)
                 return;
-            s->mouseButtonCallbackEvent(button, action, modifiers);
+            s->mouse_button_callback_event(button, action, modifiers);
         }
     );
 
-    glfwSetKeyCallback(mGLFWWindow,
+    glfwSetKeyCallback(m_glfw_window,
         [](GLFWwindow *w, int key, int scancode, int action, int mods) {
             auto it = __nanogui_screens.find(w);
             if (it == __nanogui_screens.end())
                 return;
             Screen *s = it->second;
-            if (!s->mProcessEvents)
+            if (!s->m_process_events)
                 return;
-            s->keyCallbackEvent(key, scancode, action, mods);
+            s->key_callback_event(key, scancode, action, mods);
         }
     );
 
-    glfwSetCharCallback(mGLFWWindow,
+    glfwSetCharCallback(m_glfw_window,
         [](GLFWwindow *w, unsigned int codepoint) {
             auto it = __nanogui_screens.find(w);
             if (it == __nanogui_screens.end())
                 return;
             Screen *s = it->second;
-            if (!s->mProcessEvents)
+            if (!s->m_process_events)
                 return;
-            s->charCallbackEvent(codepoint);
+            s->char_callback_event(codepoint);
         }
     );
 
-    glfwSetDropCallback(mGLFWWindow,
+    glfwSetDropCallback(m_glfw_window,
         [](GLFWwindow *w, int count, const char **filenames) {
             auto it = __nanogui_screens.find(w);
             if (it == __nanogui_screens.end())
                 return;
             Screen *s = it->second;
-            if (!s->mProcessEvents)
+            if (!s->m_process_events)
                 return;
-            s->dropCallbackEvent(count, filenames);
+            s->drop_callback_event(count, filenames);
         }
     );
 
-    glfwSetScrollCallback(mGLFWWindow,
+    glfwSetScrollCallback(m_glfw_window,
         [](GLFWwindow *w, double x, double y) {
             auto it = __nanogui_screens.find(w);
             if (it == __nanogui_screens.end())
                 return;
             Screen *s = it->second;
-            if (!s->mProcessEvents)
+            if (!s->m_process_events)
                 return;
-            s->scrollCallbackEvent(x, y);
+            s->scroll_callback_event(x, y);
         }
     );
 
@@ -272,460 +350,637 @@ Screen::Screen(const Vector2i &size, const std::string &caption, bool resizable,
        size events and also catches things like dragging
        a window from a Retina-capable screen to a normal
        screen on Mac OS X */
-    glfwSetFramebufferSizeCallback(mGLFWWindow,
-        [](GLFWwindow *w, int width, int height) {
+    glfwSetFramebufferSizeCallback(m_glfw_window,
+        [](GLFWwindow* w, int width, int height) {
             auto it = __nanogui_screens.find(w);
             if (it == __nanogui_screens.end())
                 return;
             Screen *s = it->second;
 
-            if (!s->mProcessEvents)
+            if (!s->m_process_events)
                 return;
 
-            s->resizeCallbackEvent(width, height);
+            s->resize_callback_event(width, height);
         }
     );
 
     // notify when the screen has lost focus (e.g. application switch)
-    glfwSetWindowFocusCallback(mGLFWWindow,
+    glfwSetWindowFocusCallback(m_glfw_window,
         [](GLFWwindow *w, int focused) {
             auto it = __nanogui_screens.find(w);
             if (it == __nanogui_screens.end())
                 return;
 
             Screen *s = it->second;
-            // focused: 0 when false, 1 when true
-            s->focusEvent(focused != 0);
+            // focus_event: 0 when false, 1 when true
+            s->focus_event(focused != 0);
         }
     );
 
-    initialize(mGLFWWindow, true);
+    glfwSetWindowContentScaleCallback(m_glfw_window,
+        [](GLFWwindow* w, float, float) {
+            auto it = __nanogui_screens.find(w);
+            if (it == __nanogui_screens.end())
+                return;
+            Screen* s = it->second;
+
+            s->m_pixel_ratio = get_pixel_ratio(w);
+            s->resize_callback_event(s->m_size.x(), s->m_size.y());
+        }
+    );
+
+    initialize(m_glfw_window, true);
+
+#if defined(NANOGUI_USE_METAL)
+    if (depth_buffer) {
+        m_depth_stencil_texture = new Texture(
+            stencil_buffer ? Texture::PixelFormat::DepthStencil
+                           : Texture::PixelFormat::Depth,
+            Texture::ComponentFormat::Float32,
+            framebuffer_size(),
+            Texture::InterpolationMode::Bilinear,
+            Texture::InterpolationMode::Bilinear,
+            Texture::WrapMode::ClampToEdge,
+            1,
+            Texture::TextureFlags::RenderTarget
+        );
+    }
+#endif
 }
 
-void Screen::initialize(GLFWwindow *window, bool shutdownGLFWOnDestruct) {
-    mGLFWWindow = window;
-    mShutdownGLFWOnDestruct = shutdownGLFWOnDestruct;
-    glfwGetWindowSize(mGLFWWindow, &mSize[0], &mSize[1]);
-    glfwGetFramebufferSize(mGLFWWindow, &mFBSize[0], &mFBSize[1]);
+void Screen::initialize(GLFWwindow *window, bool shutdown_glfw) {
+    m_glfw_window = window;
+    m_shutdown_glfw = shutdown_glfw;
+    glfwGetWindowSize(m_glfw_window, &m_size[0], &m_size[1]);
+    glfwGetFramebufferSize(m_glfw_window, &m_fbsize[0], &m_fbsize[1]);
 
-    mPixelRatio = get_pixel_ratio(window);
+    m_pixel_ratio = get_pixel_ratio(window);
 
-#if defined(_WIN32) || defined(__linux__)
-    if (mPixelRatio != 1 && !mFullscreen)
-        glfwSetWindowSize(window, mSize.x() * mPixelRatio, mSize.y() * mPixelRatio);
+#if defined(EMSCRIPTEN)
+    double w, h;
+    emscripten_get_element_css_size("#canvas", &w, &h);
+    double ratio = emscripten_get_device_pixel_ratio(),
+           w2 = w * ratio, h2 = h * ratio;
+
+    if (w != m_size[0] || h != m_size[1]) {
+        /* The canvas element is configured as width/height: auto, expand to
+           the available space instead of using the specified window resolution */
+        nanogui_emscripten_resize_callback(0, nullptr, nullptr);
+        emscripten_set_resize_callback(nullptr, nullptr, false,
+                                       nanogui_emscripten_resize_callback);
+    } else if (w != w2 || h != h2) {
+        /* Configure for rendering on a high-DPI display */
+        emscripten_set_canvas_element_size("#canvas", (int) w2, (int) h2);
+        emscripten_set_element_css_size("#canvas", w, h);
+    }
+    m_fbsize = Vector2i((int) w2, (int) h2);
+    m_size = Vector2i((int) w, (int) h);
+#elif defined(_WIN32) || defined(__linux__)
+    if (m_pixel_ratio != 1 && !m_fullscreen)
+        glfwSetWindowSize(window, m_size.x() * m_pixel_ratio,
+                                  m_size.y() * m_pixel_ratio);
 #endif
 
 #if defined(NANOGUI_GLAD)
-    if (!gladInitialized) {
-        gladInitialized = true;
+    if (!glad_initialized) {
+        glad_initialized = true;
         if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress))
             throw std::runtime_error("Could not initialize GLAD!");
         glGetError(); // pull and ignore unhandled errors like GL_INVALID_ENUM
     }
 #endif
 
-    /* Detect framebuffer properties and set up compatible NanoVG context */
-    GLint nStencilBits = 0, nSamples = 0;
-    glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER,
-        GL_STENCIL, GL_FRAMEBUFFER_ATTACHMENT_STENCIL_SIZE, &nStencilBits);
-    glGetIntegerv(GL_SAMPLES, &nSamples);
-
-    int flags = 0;
-    if (nStencilBits >= 8)
+    int flags = NVG_ANTIALIAS;
+    if (m_stencil_buffer)
        flags |= NVG_STENCIL_STROKES;
-    if (nSamples <= 1)
-       flags |= NVG_ANTIALIAS;
 #if !defined(NDEBUG)
     flags |= NVG_DEBUG;
 #endif
 
-    mNVGContext = nvgCreateGL3(flags);
-    if (mNVGContext == nullptr)
+#if defined(NANOGUI_USE_OPENGL)
+    m_nvg_context = nvgCreateGL3(flags);
+#elif defined(NANOGUI_USE_GLES)
+    m_nvg_context = nvgCreateGLES2(flags);
+#elif defined(NANOGUI_USE_METAL)
+    void *nswin = glfwGetCocoaWindow(window);
+    metal_window_init(nswin, m_float_buffer);
+    metal_window_set_size(nswin, m_fbsize);
+    m_nvg_context = nvgCreateMTL(metal_layer(),
+                                 metal_command_queue(),
+                                 flags | NVG_TRIPLE_BUFFER);
+#endif
+
+    if (!m_nvg_context)
         throw std::runtime_error("Could not initialize NanoVG!");
 
-    mVisible = glfwGetWindowAttrib(window, GLFW_VISIBLE) != 0;
-    setTheme(new Theme(mNVGContext));
-    mMousePos = Vector2i::Zero();
-    mMouseState = mModifiers = 0;
-    mDragActive = false;
-    mLastInteraction = glfwGetTime();
-    mProcessEvents = true;
-    __nanogui_screens[mGLFWWindow] = this;
+    m_visible = glfwGetWindowAttrib(window, GLFW_VISIBLE) != 0;
+    set_theme(new Theme(m_nvg_context));
+    m_mouse_pos = Vector2i(0);
+    m_mouse_state = m_modifiers = 0;
+    m_drag_active = false;
+    m_last_interaction = glfwGetTime();
+    m_process_events = true;
+    m_redraw = true;
+    __nanogui_screens[m_glfw_window] = this;
 
-    for (int i=0; i < (int) Cursor::CursorCount; ++i)
-        mCursors[i] = glfwCreateStandardCursor(GLFW_ARROW_CURSOR + i);
+    for (size_t i = 0; i < (size_t) Cursor::CursorCount; ++i)
+        m_cursors[i] = glfwCreateStandardCursor(GLFW_ARROW_CURSOR + (int) i);
 
     /// Fixes retina display-related font rendering issue (#185)
-    nvgBeginFrame(mNVGContext, mSize[0], mSize[1], mPixelRatio);
-    nvgEndFrame(mNVGContext);
+    nvgBeginFrame(m_nvg_context, m_size[0], m_size[1], m_pixel_ratio);
+    nvgEndFrame(m_nvg_context);
 }
 
 Screen::~Screen() {
-    __nanogui_screens.erase(mGLFWWindow);
-    for (int i=0; i < (int) Cursor::CursorCount; ++i) {
-        if (mCursors[i])
-            glfwDestroyCursor(mCursors[i]);
+    __nanogui_screens.erase(m_glfw_window);
+    for (size_t i = 0; i < (size_t) Cursor::CursorCount; ++i) {
+        if (m_cursors[i])
+            glfwDestroyCursor(m_cursors[i]);
     }
-    if (mNVGContext)
-        nvgDeleteGL3(mNVGContext);
-    if (mGLFWWindow && mShutdownGLFWOnDestruct)
-        glfwDestroyWindow(mGLFWWindow);
+
+    if (m_nvg_context) {
+#if defined(NANOGUI_USE_OPENGL)
+        nvgDeleteGL3(m_nvg_context);
+#elif defined(NANOGUI_USE_GLES)
+        nvgDeleteGLES2(m_nvg_context);
+#elif defined(NANOGUI_USE_METAL)
+        nvgDeleteMTL(m_nvg_context);
+#endif
+    }
+
+    if (m_glfw_window && m_shutdown_glfw)
+        glfwDestroyWindow(m_glfw_window);
 }
 
-void Screen::setVisible(bool visible) {
-    if (mVisible != visible) {
-        mVisible = visible;
+void Screen::set_visible(bool visible) {
+    if (m_visible != visible) {
+        m_visible = visible;
 
         if (visible)
-            glfwShowWindow(mGLFWWindow);
+            glfwShowWindow(m_glfw_window);
         else
-            glfwHideWindow(mGLFWWindow);
+            glfwHideWindow(m_glfw_window);
     }
 }
 
-void Screen::setCaption(const std::string &caption) {
-    if (caption != mCaption) {
-        glfwSetWindowTitle(mGLFWWindow, caption.c_str());
-        mCaption = caption;
+void Screen::set_caption(const std::string &caption) {
+    if (caption != m_caption) {
+        glfwSetWindowTitle(m_glfw_window, caption.c_str());
+        m_caption = caption;
     }
 }
 
-void Screen::setSize(const Vector2i &size) {
-    Widget::setSize(size);
+void Screen::set_size(const Vector2i &size) {
+    Widget::set_size(size);
 
-#if defined(_WIN32) || defined(__linux__)
-    glfwSetWindowSize(mGLFWWindow, size.x() * mPixelRatio, size.y() * mPixelRatio);
+#if defined(_WIN32) || defined(__linux__) || defined(EMSCRIPTEN)
+    glfwSetWindowSize(m_glfw_window, size.x() * m_pixel_ratio,
+                                     size.y() * m_pixel_ratio);
 #else
-    glfwSetWindowSize(mGLFWWindow, size.x(), size.y());
+    glfwSetWindowSize(m_glfw_window, size.x(), size.y());
 #endif
 }
 
-void Screen::drawAll() {
-    glClearColor(mBackground[0], mBackground[1], mBackground[2], mBackground[3]);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-
-    drawContents();
-    drawWidgets();
-
-    glfwSwapBuffers(mGLFWWindow);
+void Screen::clear() {
+#if defined(NANOGUI_USE_OPENGL) || defined(NANOGUI_USE_GLES)
+    CHK(glClearColor(m_background[0], m_background[1], m_background[2], m_background[3]));
+    CHK(glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT));
+#elif defined(NANOGUI_USE_METAL)
+    mnvgClearWithColor(m_nvg_context, m_background);
+#endif
 }
 
-void Screen::drawWidgets() {
-    if (!mVisible)
-        return;
+void Screen::draw_setup() {
+#if defined(NANOGUI_USE_OPENGL) || defined(NANOGUI_USE_GLES)
+    glfwMakeContextCurrent(m_glfw_window);
+#elif defined(NANOGUI_USE_METAL)
+    void *nswin = glfwGetCocoaWindow(m_glfw_window);
+    metal_window_set_size(nswin, m_fbsize);
+    m_metal_drawable = metal_window_next_drawable(nswin);
+    m_metal_texture = metal_drawable_texture(m_metal_drawable);
+    mnvgSetColorTexture(m_nvg_context, m_metal_texture);
+#endif
 
-    glfwMakeContextCurrent(mGLFWWindow);
+#if !defined(EMSCRIPTEN)
+    glfwGetFramebufferSize(m_glfw_window, &m_fbsize[0], &m_fbsize[1]);
+    glfwGetWindowSize(m_glfw_window, &m_size[0], &m_size[1]);
+#else
+    emscripten_get_canvas_element_size("#canvas", &m_size[0], &m_size[1]);
+    m_fbsize = m_size;
+#endif
 
-    glfwGetFramebufferSize(mGLFWWindow, &mFBSize[0], &mFBSize[1]);
-    glfwGetWindowSize(mGLFWWindow, &mSize[0], &mSize[1]);
-
-#if defined(_WIN32) || defined(__linux__)
-    mSize = (mSize.cast<float>() / mPixelRatio).cast<int>();
-    mFBSize = (mSize.cast<float>() * mPixelRatio).cast<int>();
+#if defined(_WIN32) || defined(__linux__) || defined(EMSCRIPTEN)
+    m_fbsize = m_size;
+    m_size = Vector2i(Vector2f(m_size) / m_pixel_ratio);
 #else
     /* Recompute pixel ratio on OSX */
-    if (mSize[0])
-        mPixelRatio = (float) mFBSize[0] / (float) mSize[0];
+    if (m_size[0])
+        m_pixel_ratio = (float) m_fbsize[0] / (float) m_size[0];
+#if defined(NANOGUI_USE_METAL)
+    metal_window_set_content_scale(nswin, m_pixel_ratio);
+#endif
 #endif
 
-    glViewport(0, 0, mFBSize[0], mFBSize[1]);
-    glBindSampler(0, 0);
-    nvgBeginFrame(mNVGContext, mSize[0], mSize[1], mPixelRatio);
+#if defined(NANOGUI_USE_OPENGL) || defined(NANOGUI_USE_GLES)
+    CHK(glViewport(0, 0, m_fbsize[0], m_fbsize[1]));
+#endif
+}
 
-    draw(mNVGContext);
+void Screen::draw_teardown() {
+#if defined(NANOGUI_USE_OPENGL) || defined(NANOGUI_USE_GLES)
+    glfwSwapBuffers(m_glfw_window);
+#elif defined(NANOGUI_USE_METAL)
+    mnvgSetColorTexture(m_nvg_context, nullptr);
+    metal_present_and_release_drawable(m_metal_drawable);
+    m_metal_texture = nullptr;
+    m_metal_drawable = nullptr;
+#endif
+}
 
-    double elapsed = glfwGetTime() - mLastInteraction;
+void Screen::draw_all() {
+    if (m_redraw) {
+        m_redraw = false;
+
+#if defined(NANOGUI_USE_METAL)
+        void *pool = autorelease_init();
+#endif
+
+        draw_setup();
+        draw_contents();
+        draw_widgets();
+        draw_teardown();
+
+#if defined(NANOGUI_USE_METAL)
+        autorelease_release(pool);
+#endif
+    }
+}
+
+void Screen::draw_contents() {
+    clear();
+}
+
+void Screen::nvg_flush() {
+    NVGparams *params = nvgInternalParams(m_nvg_context);
+    params->renderFlush(params->userPtr);
+    params->renderViewport(params->userPtr, m_size[0], m_size[1], m_pixel_ratio);
+}
+
+void Screen::draw_widgets() {
+    nvgBeginFrame(m_nvg_context, m_size[0], m_size[1], m_pixel_ratio);
+
+    draw(m_nvg_context);
+
+    double elapsed = glfwGetTime() - m_last_interaction;
 
     if (elapsed > 0.5f) {
         /* Draw tooltips */
-        const Widget *widget = findWidget(mMousePos);
+        const Widget *widget = find_widget(m_mouse_pos);
         if (widget && !widget->tooltip().empty()) {
-            int tooltipWidth = 150;
+            int tooltip_width = 150;
 
             float bounds[4];
-            nvgFontFace(mNVGContext, "sans");
-            nvgFontSize(mNVGContext, 15.0f);
-            nvgTextAlign(mNVGContext, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-            nvgTextLineHeight(mNVGContext, 1.1f);
-            Vector2i pos = widget->absolutePosition() +
+            nvgFontFace(m_nvg_context, "sans");
+            nvgFontSize(m_nvg_context, 15.0f);
+            nvgTextAlign(m_nvg_context, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+            nvgTextLineHeight(m_nvg_context, 1.1f);
+            Vector2i pos = widget->absolute_position() +
                            Vector2i(widget->width() / 2, widget->height() + 10);
 
-            nvgTextBounds(mNVGContext, pos.x(), pos.y(),
-                            widget->tooltip().c_str(), nullptr, bounds);
+            nvgTextBounds(m_nvg_context, pos.x(), pos.y(),
+                          widget->tooltip().c_str(), nullptr, bounds);
+
             int h = (bounds[2] - bounds[0]) / 2;
-            if (h > tooltipWidth / 2) {
-                nvgTextAlign(mNVGContext, NVG_ALIGN_CENTER | NVG_ALIGN_TOP);
-                nvgTextBoxBounds(mNVGContext, pos.x(), pos.y(), tooltipWidth,
+            if (h > tooltip_width / 2) {
+                nvgTextAlign(m_nvg_context, NVG_ALIGN_CENTER | NVG_ALIGN_TOP);
+                nvgTextBoxBounds(m_nvg_context, pos.x(), pos.y(), tooltip_width,
                                 widget->tooltip().c_str(), nullptr, bounds);
 
                 h = (bounds[2] - bounds[0]) / 2;
             }
-            nvgGlobalAlpha(mNVGContext,
+            int shift = 0;
+
+            if (pos.x() - h - 8 < 0) {
+                /* Keep tooltips on screen */
+                shift = pos.x() - h - 8;
+                pos.x() -= shift;
+                bounds[0] -= shift;
+                bounds[2] -= shift;
+            }
+
+            nvgGlobalAlpha(m_nvg_context,
                            std::min(1.0, 2 * (elapsed - 0.5f)) * 0.8);
 
-            nvgBeginPath(mNVGContext);
-            nvgFillColor(mNVGContext, Color(0, 255));
-            nvgRoundedRect(mNVGContext, bounds[0] - 4 - h, bounds[1] - 4,
+            nvgBeginPath(m_nvg_context);
+            nvgFillColor(m_nvg_context, Color(0, 255));
+            nvgRoundedRect(m_nvg_context, bounds[0] - 4 - h, bounds[1] - 4,
                            (int) (bounds[2] - bounds[0]) + 8,
                            (int) (bounds[3] - bounds[1]) + 8, 3);
 
-            int px = (int) ((bounds[2] + bounds[0]) / 2) - h;
-            nvgMoveTo(mNVGContext, px, bounds[1] - 10);
-            nvgLineTo(mNVGContext, px + 7, bounds[1] + 1);
-            nvgLineTo(mNVGContext, px - 7, bounds[1] + 1);
-            nvgFill(mNVGContext);
+            int px = (int) ((bounds[2] + bounds[0]) / 2) - h + shift;
+            nvgMoveTo(m_nvg_context, px, bounds[1] - 10);
+            nvgLineTo(m_nvg_context, px + 7, bounds[1] + 1);
+            nvgLineTo(m_nvg_context, px - 7, bounds[1] + 1);
+            nvgFill(m_nvg_context);
 
-            nvgFillColor(mNVGContext, Color(255, 255));
-            nvgFontBlur(mNVGContext, 0.0f);
-            nvgTextBox(mNVGContext, pos.x() - h, pos.y(), tooltipWidth,
+            nvgFillColor(m_nvg_context, Color(255, 255));
+            nvgFontBlur(m_nvg_context, 0.0f);
+            nvgTextBox(m_nvg_context, pos.x() - h, pos.y(), tooltip_width,
                        widget->tooltip().c_str(), nullptr);
         }
     }
 
-    nvgEndFrame(mNVGContext);
+    nvgEndFrame(m_nvg_context);
 }
 
-bool Screen::keyboardEvent(int key, int scancode, int action, int modifiers) {
-    if (mFocusPath.size() > 0) {
-        for (auto it = mFocusPath.rbegin() + 1; it != mFocusPath.rend(); ++it)
-            if ((*it)->focused() && (*it)->keyboardEvent(key, scancode, action, modifiers))
+bool Screen::keyboard_event(int key, int scancode, int action, int modifiers) {
+    if (m_focus_path.size() > 0) {
+        for (auto it = m_focus_path.rbegin() + 1; it != m_focus_path.rend(); ++it)
+            if ((*it)->focused() && (*it)->keyboard_event(key, scancode, action, modifiers))
                 return true;
     }
 
     return false;
 }
 
-bool Screen::keyboardCharacterEvent(unsigned int codepoint) {
-    if (mFocusPath.size() > 0) {
-        for (auto it = mFocusPath.rbegin() + 1; it != mFocusPath.rend(); ++it)
-            if ((*it)->focused() && (*it)->keyboardCharacterEvent(codepoint))
+bool Screen::keyboard_character_event(unsigned int codepoint) {
+    if (m_focus_path.size() > 0) {
+        for (auto it = m_focus_path.rbegin() + 1; it != m_focus_path.rend(); ++it)
+            if ((*it)->focused() && (*it)->keyboard_character_event(codepoint))
                 return true;
     }
     return false;
 }
 
-bool Screen::resizeEvent(const Vector2i& size) {
-    if (mResizeCallback) {
-        mResizeCallback(size);
-        return true;
-    }
-    return false;
+bool Screen::resize_event(const Vector2i& size) {
+    if (m_resize_callback)
+        m_resize_callback(size);
+    m_redraw = true;
+    draw_all();
+    return true;
 }
 
-bool Screen::cursorPosCallbackEvent(double x, double y) {
+void Screen::redraw() {
+    if (!m_redraw) {
+        m_redraw = true;
+        #if !defined(EMSCRIPTEN)
+            glfwPostEmptyEvent();
+        #endif
+    }
+}
+
+void Screen::cursor_pos_callback_event(double x, double y) {
     Vector2i p((int) x, (int) y);
 
-#if defined(_WIN32) || defined(__linux__)
-    p = (p.cast<float>() / mPixelRatio).cast<int>();
+#if defined(_WIN32) || defined(__linux__) || defined(EMSCRIPTEN)
+    p = Vector2i(Vector2f(p) / m_pixel_ratio);
 #endif
 
-    bool ret = false;
-    mLastInteraction = glfwGetTime();
+    m_last_interaction = glfwGetTime();
     try {
         p -= Vector2i(1, 2);
 
-        if (!mDragActive) {
-            Widget *widget = findWidget(p);
-            if (widget != nullptr && widget->cursor() != mCursor) {
-                mCursor = widget->cursor();
-                glfwSetCursor(mGLFWWindow, mCursors[(int) mCursor]);
+        bool ret = false;
+        if (!m_drag_active) {
+            Widget *widget = find_widget(p);
+            if (widget != nullptr && widget->cursor() != m_cursor) {
+                m_cursor = widget->cursor();
+                glfwSetCursor(m_glfw_window, m_cursors[(int) m_cursor]);
             }
         } else {
-            ret = mDragWidget->mouseDragEvent(
-                p - mDragWidget->parent()->absolutePosition(), p - mMousePos,
-                mMouseState, mModifiers);
+            ret = m_drag_widget->mouse_drag_event(
+                p - m_drag_widget->parent()->absolute_position(), p - m_mouse_pos,
+                m_mouse_state, m_modifiers);
         }
 
         if (!ret)
-            ret = mouseMotionEvent(p, p - mMousePos, mMouseState, mModifiers);
+            ret = mouse_motion_event(p, p - m_mouse_pos, m_mouse_state, m_modifiers);
 
-        mMousePos = p;
-
-        return ret;
+        m_mouse_pos = p;
+        m_redraw |= ret;
     } catch (const std::exception &e) {
         std::cerr << "Caught exception in event handler: " << e.what() << std::endl;
-        return false;
     }
 }
 
-bool Screen::mouseButtonCallbackEvent(int button, int action, int modifiers) {
-    mModifiers = modifiers;
-    mLastInteraction = glfwGetTime();
+void Screen::mouse_button_callback_event(int button, int action, int modifiers) {
+    m_modifiers = modifiers;
+    m_last_interaction = glfwGetTime();
+
+    #if defined(__APPLE__)
+        if (button == GLFW_MOUSE_BUTTON_1 && modifiers == GLFW_MOD_CONTROL)
+            button = GLFW_MOUSE_BUTTON_2;
+    #endif
+
     try {
-        if (mFocusPath.size() > 1) {
+        if (m_focus_path.size() > 1) {
             const Window *window =
-                dynamic_cast<Window *>(mFocusPath[mFocusPath.size() - 2]);
+                dynamic_cast<Window *>(m_focus_path[m_focus_path.size() - 2]);
             if (window && window->modal()) {
-                if (!window->contains(mMousePos))
-                    return false;
+                if (!window->contains(m_mouse_pos))
+                    return;
             }
         }
 
         if (action == GLFW_PRESS)
-            mMouseState |= 1 << button;
+            m_mouse_state |= 1 << button;
         else
-            mMouseState &= ~(1 << button);
+            m_mouse_state &= ~(1 << button);
 
-        auto dropWidget = findWidget(mMousePos);
-        if (mDragActive && action == GLFW_RELEASE &&
-            dropWidget != mDragWidget)
-            mDragWidget->mouseButtonEvent(
-                mMousePos - mDragWidget->parent()->absolutePosition(), button,
-                false, mModifiers);
-
-        if (dropWidget != nullptr && dropWidget->cursor() != mCursor) {
-            mCursor = dropWidget->cursor();
-            glfwSetCursor(mGLFWWindow, mCursors[(int) mCursor]);
+        auto drop_widget = find_widget(m_mouse_pos);
+        if (m_drag_active && action == GLFW_RELEASE &&
+            drop_widget != m_drag_widget) {
+            m_redraw |= m_drag_widget->mouse_button_event(
+                m_mouse_pos - m_drag_widget->parent()->absolute_position(), button,
+                false, m_modifiers);
         }
 
-        if (action == GLFW_PRESS && (button == GLFW_MOUSE_BUTTON_1 || button == GLFW_MOUSE_BUTTON_2)) {
-            mDragWidget = findWidget(mMousePos);
-            if (mDragWidget == this)
-                mDragWidget = nullptr;
-            mDragActive = mDragWidget != nullptr;
-            if (!mDragActive)
-                updateFocus(nullptr);
-        } else {
-            mDragActive = false;
-            mDragWidget = nullptr;
+        if (drop_widget != nullptr && drop_widget->cursor() != m_cursor) {
+            m_cursor = drop_widget->cursor();
+            glfwSetCursor(m_glfw_window, m_cursors[(int) m_cursor]);
         }
 
-        return mouseButtonEvent(mMousePos, button, action == GLFW_PRESS,
-                                mModifiers);
+        bool btn12 = button == GLFW_MOUSE_BUTTON_1 || button == GLFW_MOUSE_BUTTON_2;
+
+        if (!m_drag_active && action == GLFW_PRESS && btn12) {
+            m_drag_widget = find_widget(m_mouse_pos);
+            if (m_drag_widget == this)
+                m_drag_widget = nullptr;
+            m_drag_active = m_drag_widget != nullptr;
+            if (!m_drag_active)
+                update_focus(nullptr);
+        } else if (m_drag_active && action == GLFW_RELEASE && btn12) {
+            m_drag_active = false;
+            m_drag_widget = nullptr;
+        }
+
+        m_redraw |= mouse_button_event(m_mouse_pos, button,
+                                       action == GLFW_PRESS, m_modifiers);
     } catch (const std::exception &e) {
         std::cerr << "Caught exception in event handler: " << e.what() << std::endl;
-        return false;
     }
 }
 
-bool Screen::keyCallbackEvent(int key, int scancode, int action, int mods) {
-    mLastInteraction = glfwGetTime();
+void Screen::key_callback_event(int key, int scancode, int action, int mods) {
+    m_last_interaction = glfwGetTime();
     try {
-        return keyboardEvent(key, scancode, action, mods);
+        m_redraw |= keyboard_event(key, scancode, action, mods);
     } catch (const std::exception &e) {
         std::cerr << "Caught exception in event handler: " << e.what() << std::endl;
-        return false;
     }
 }
 
-bool Screen::charCallbackEvent(unsigned int codepoint) {
-    mLastInteraction = glfwGetTime();
+void Screen::char_callback_event(unsigned int codepoint) {
+    m_last_interaction = glfwGetTime();
     try {
-        return keyboardCharacterEvent(codepoint);
+        m_redraw |= keyboard_character_event(codepoint);
     } catch (const std::exception &e) {
-        std::cerr << "Caught exception in event handler: " << e.what()
-                  << std::endl;
-        return false;
+        std::cerr << "Caught exception in event handler: " << e.what() << std::endl;
     }
 }
 
-bool Screen::dropCallbackEvent(int count, const char **filenames) {
+void Screen::drop_callback_event(int count, const char **filenames) {
     std::vector<std::string> arg(count);
     for (int i = 0; i < count; ++i)
         arg[i] = filenames[i];
-    return dropEvent(arg);
+    m_redraw |= drop_event(arg);
 }
 
-bool Screen::scrollCallbackEvent(double x, double y) {
-    mLastInteraction = glfwGetTime();
+void Screen::scroll_callback_event(double x, double y) {
+    m_last_interaction = glfwGetTime();
     try {
-        if (mFocusPath.size() > 1) {
+        if (m_focus_path.size() > 1) {
             const Window *window =
-                dynamic_cast<Window *>(mFocusPath[mFocusPath.size() - 2]);
+                dynamic_cast<Window *>(m_focus_path[m_focus_path.size() - 2]);
             if (window && window->modal()) {
-                if (!window->contains(mMousePos))
-                    return false;
+                if (!window->contains(m_mouse_pos))
+                    return;
             }
         }
-        return scrollEvent(mMousePos, Vector2f(x, y));
+        m_redraw |= scroll_event(m_mouse_pos, Vector2f(x, y));
     } catch (const std::exception &e) {
-        std::cerr << "Caught exception in event handler: " << e.what()
-                  << std::endl;
-        return false;
+        std::cerr << "Caught exception in event handler: " << e.what() << std::endl;
     }
 }
 
-bool Screen::resizeCallbackEvent(int, int) {
-    Vector2i fbSize, size;
-    glfwGetFramebufferSize(mGLFWWindow, &fbSize[0], &fbSize[1]);
-    glfwGetWindowSize(mGLFWWindow, &size[0], &size[1]);
-
-#if defined(_WIN32) || defined(__linux__)
-    size = (size.cast<float>() / mPixelRatio).cast<int>();
+void Screen::resize_callback_event(int, int) {
+#if defined(EMSCRIPTEN)
+    return;
 #endif
 
-    if (fbSize == Vector2i(0, 0) || size == Vector2i(0, 0))
-        return false;
+    Vector2i fb_size, size;
+    glfwGetFramebufferSize(m_glfw_window, &fb_size[0], &fb_size[1]);
+    glfwGetWindowSize(m_glfw_window, &size[0], &size[1]);
+    if (fb_size == Vector2i(0, 0) || size == Vector2i(0, 0))
+        return;
+    m_fbsize = fb_size; m_size = size;
 
-    mFBSize = fbSize; mSize = size;
-    mLastInteraction = glfwGetTime();
+#if defined(_WIN32) || defined(__linux__) || defined(EMSCRIPTEN)
+    m_size = Vector2i(Vector2f(m_size) / m_pixel_ratio);
+#endif
+
+    m_last_interaction = glfwGetTime();
+
+#if defined(NANOGUI_USE_METAL)
+    if (m_depth_stencil_texture)
+        m_depth_stencil_texture->resize(fb_size);
+#endif
 
     try {
-        return resizeEvent(mSize);
+        resize_event(m_size);
     } catch (const std::exception &e) {
-        std::cerr << "Caught exception in event handler: " << e.what()
-                  << std::endl;
-        return false;
+        std::cerr << "Caught exception in event handler: " << e.what() << std::endl;
     }
+    redraw();
 }
 
-void Screen::updateFocus(Widget *widget) {
-    for (auto w: mFocusPath) {
+void Screen::update_focus(Widget *widget) {
+    for (auto w: m_focus_path) {
         if (!w->focused())
             continue;
-        w->focusEvent(false);
+        w->focus_event(false);
     }
-    mFocusPath.clear();
+    m_focus_path.clear();
     Widget *window = nullptr;
     while (widget) {
-        mFocusPath.push_back(widget);
+        m_focus_path.push_back(widget);
         if (dynamic_cast<Window *>(widget))
             window = widget;
         widget = widget->parent();
     }
-    for (auto it = mFocusPath.rbegin(); it != mFocusPath.rend(); ++it)
-        (*it)->focusEvent(true);
+    for (auto it = m_focus_path.rbegin(); it != m_focus_path.rend(); ++it)
+        (*it)->focus_event(true);
 
     if (window)
-        moveWindowToFront((Window *) window);
+        move_window_to_front((Window *) window);
 }
 
-void Screen::disposeWindow(Window *window) {
-    if (std::find(mFocusPath.begin(), mFocusPath.end(), window) != mFocusPath.end())
-        mFocusPath.clear();
-    if (mDragWidget == window)
-        mDragWidget = nullptr;
-    removeChild(window);
+void Screen::dispose_window(Window *window) {
+    if (std::find(m_focus_path.begin(), m_focus_path.end(), window) != m_focus_path.end())
+        m_focus_path.clear();
+    if (m_drag_widget == window)
+        m_drag_widget = nullptr;
+    remove_child(window);
 }
 
-void Screen::centerWindow(Window *window) {
-    if (window->size() == Vector2i::Zero()) {
-        window->setSize(window->preferredSize(mNVGContext));
-        window->performLayout(mNVGContext);
+void Screen::center_window(Window *window) {
+    if (window->size() == 0) {
+        window->set_size(window->preferred_size(m_nvg_context));
+        window->perform_layout(m_nvg_context);
     }
-    window->setPosition((mSize - window->size()) / 2);
+    window->set_position((m_size - window->size()) / 2);
 }
 
-void Screen::moveWindowToFront(Window *window) {
-    mChildren.erase(std::remove(mChildren.begin(), mChildren.end(), window), mChildren.end());
-    mChildren.push_back(window);
+void Screen::move_window_to_front(Window *window) {
+    m_children.erase(std::remove(m_children.begin(), m_children.end(), window), m_children.end());
+    m_children.push_back(window);
     /* Brute force topological sort (no problem for a few windows..) */
     bool changed = false;
     do {
-        size_t baseIndex = 0;
-        for (size_t index = 0; index < mChildren.size(); ++index)
-            if (mChildren[index] == window)
-                baseIndex = index;
+        size_t base_index = 0;
+        for (size_t index = 0; index < m_children.size(); ++index)
+            if (m_children[index] == window)
+                base_index = index;
         changed = false;
-        for (size_t index = 0; index < mChildren.size(); ++index) {
-            Popup *pw = dynamic_cast<Popup *>(mChildren[index]);
-            if (pw && pw->parentWindow() == window && index < baseIndex) {
-                moveWindowToFront(pw);
+        for (size_t index = 0; index < m_children.size(); ++index) {
+            Popup *pw = dynamic_cast<Popup *>(m_children[index]);
+            if (pw && pw->parent_window() == window && index < base_index) {
+                move_window_to_front(pw);
                 changed = true;
                 break;
             }
         }
     } while (changed);
 }
+
+bool Screen::tooltip_fade_in_progress() const {
+    double elapsed = glfwGetTime() - m_last_interaction;
+    if (elapsed < 0.25f || elapsed > 1.25f)
+        return false;
+    /* Temporarily increase the frame rate to fade in the tooltip */
+    const Widget *widget = find_widget(m_mouse_pos);
+    return widget && !widget->tooltip().empty();
+}
+
+Texture::PixelFormat Screen::pixel_format() const {
+#if defined(NANOGUI_USE_METAL)
+    if (!m_float_buffer)
+        return Texture::PixelFormat::BGRA;
+#endif
+    return Texture::PixelFormat::RGBA;
+}
+
+Texture::ComponentFormat Screen::component_format() const {
+    if (m_float_buffer)
+        return Texture::ComponentFormat::Float16;
+    else
+        return Texture::ComponentFormat::UInt8;
+}
+
+#if defined(NANOGUI_USE_METAL)
+void *Screen::metal_layer() const {
+    return metal_window_layer(glfwGetCocoaWindow(m_glfw_window));
+}
+#endif
 
 NAMESPACE_END(nanogui)

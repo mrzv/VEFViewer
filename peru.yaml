@@ -13,7 +13,7 @@ git module HighFive:
         - licenses/LICENSE.HighFive
     move:
         LICENSE: licenses/LICENSE.HighFive
-    rev: 036cfa12381ef16c79ca8ebec20f7d4b7c5afcc2
+    rev: 9e230a944937c91e05079b60632798653b84e430
 
 git module zstr:
     url: gh:mateidavid/zstr
@@ -23,7 +23,7 @@ git module zstr:
     pick:
         - include
         - licenses/LICENSE.zstr
-    rev: 6811097c924346e463b058d63684629bcc5651e0
+    rev: c73b8b4a3c47be5caba9d766d6b85c386fa962c3
 
 git module fmt:
     url: gh:fmtlib/fmt
@@ -33,7 +33,7 @@ git module fmt:
         - licenses/LICENSE.fmt
     move:
         LICENSE.rst: licenses/LICENSE.fmt
-    rev: 79c923ba2c6e6c95c806a0b1fa4c0e78e7aa1e02
+    rev: c28500556a027fc3b84dc06e0021c719480fd1f3
 
 git module opts:
     url: gh:mrzv/opts
@@ -41,8 +41,8 @@ git module opts:
     rev: 3f6a6637ac841f8f867fc0cba3e13258f6dc3300
 
 git module nanogui:
-    url: gh:wjakob/nanogui
-    rev: f6965514292388ce5582b8e3ad22e0bcc23f6590
+    url: gh:mitsuba-renderer/nanogui
+    rev: ef1f25834b7dbc49a637cec9c9aaa21adf468f9a
 
 git module nano-obj:
     url: gh:Dormin/nano-obj

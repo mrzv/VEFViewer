@@ -12,6 +12,7 @@
 #pragma once
 
 #include <nanogui/common.h>
+#include <nanogui/metal.h>
 #include <nanogui/widget.h>
 #include <nanogui/screen.h>
 #include <nanogui/theme.h>
@@ -25,17 +26,19 @@
 #include <nanogui/popupbutton.h>
 #include <nanogui/combobox.h>
 #include <nanogui/progressbar.h>
-#include <nanogui/entypo.h>
+#include <nanogui/icons.h>
 #include <nanogui/messagedialog.h>
 #include <nanogui/textbox.h>
+#include <nanogui/textarea.h>
 #include <nanogui/slider.h>
 #include <nanogui/imagepanel.h>
-#include <nanogui/imageview.h>
 #include <nanogui/vscrollpanel.h>
 #include <nanogui/colorwheel.h>
 #include <nanogui/graph.h>
 #include <nanogui/formhelper.h>
-#include <nanogui/stackedwidget.h>
-#include <nanogui/tabheader.h>
 #include <nanogui/tabwidget.h>
-#include <nanogui/glcanvas.h>
+#include <nanogui/texture.h>
+#include <nanogui/shader.h>
+#include <nanogui/renderpass.h>
+#include <nanogui/canvas.h>
+#include <nanogui/imageview.h>

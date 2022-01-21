@@ -6,12 +6,7 @@
     All rights reserved. Use of this source code is governed by a
     BSD-style license that can be found in the LICENSE.txt file.
 */
-/**
- * \file nanogui/colorpicker.h
- *
- * \brief Push button with a popup to tweak a color value.  This widget was
- *        contributed by Christian Schueller.
- */
+/** \file */
 
 #pragma once
 
@@ -22,8 +17,7 @@ NAMESPACE_BEGIN(nanogui)
 /**
  * \class ColorPicker colorpicker.h nanogui/colorpicker.h
  *
- * \brief Push button with a popup to tweak a color value.  This widget was
- *        contributed by Christian Schueller.
+ * \brief Push button with a popup to tweak a color value.
  */
 class NANOGUI_EXPORT ColorPicker : public PopupButton {
 public:
@@ -36,10 +30,11 @@ public:
      * \param color
      *     The color initially selected by this ColorPicker (default: Red).
      */
-    ColorPicker(Widget *parent, const Color& color = Color(1.0f, 0.0f, 0.0f, 1.0f));
+
+    ColorPicker(Widget *parent, const Color& color = Color(1.f, 0.f, 0.f, 1.f));
 
     /// The callback executed when the ColorWheel changes.
-    std::function<void(const Color &)> callback() const { return mCallback; }
+    std::function<void(const Color &)> callback() const { return m_callback; }
 
     /**
      * Sets the callback is executed as the ColorWheel itself is changed.  Set
@@ -47,81 +42,76 @@ public:
      * before the user clicks \ref nanogui::ColorPicker::mPickButton or
      * \ref nanogui::ColorPicker::mPickButton.
      */
-    void setCallback(const std::function<void(const Color &)> &callback) {
-        mCallback = callback;
-        mCallback(backgroundColor());
+    void set_callback(const std::function<void(const Color &)> &callback) {
+        m_callback = callback;
+        m_callback(background_color());
     }
 
     /**
      * The callback to execute when a new Color is selected on the ColorWheel
-     * **and** the user clicks the \ref nanogui::ColorPicker::mPickButton or
-     * \ref nanogui::ColorPicker::mResetButton.
+     * **and** the user clicks the \ref nanogui::ColorPicker::m_pick_button or
+     * \ref nanogui::ColorPicker::m_reset_button.
      */
-    std::function<void(const Color &)> finalCallback() const { return mFinalCallback; }
+    std::function<void(const Color &)> final_callback() const { return m_final_callback; }
 
     /**
      * The callback to execute when a new Color is selected on the ColorWheel
-     * **and** the user clicks the \ref nanogui::ColorPicker::mPickButton or
-     * \ref nanogui::ColorPicker::mResetButton.
+     * **and** the user clicks the \ref nanogui::ColorPicker::m_pick_button or
+     * \ref nanogui::ColorPicker::m_reset_button.
      */
-    void setFinalCallback(const std::function<void(const Color &)> &callback) { mFinalCallback = callback; }
+    void set_final_callback(const std::function<void(const Color &)> &callback) { m_final_callback = callback; }
 
-    /// Get the current Color selected for this ColorPicker.
+    /// Get the current color
     Color color() const;
+    /// Set the current color
+    void set_color(const Color& color);
 
-    /// Set the current Color selected for this ColorPicker.
-    void setColor(const Color& color);
+    /// The current caption of the \ref nanogui::ColorPicker::m_pick_button.
+    const std::string &pick_button_caption() { return m_pick_button->caption(); }
 
-    /// The current caption of the \ref nanogui::ColorPicker::mPickButton.
-    const std::string &pickButtonCaption() { return mPickButton->caption(); }
+    /// Sets the current caption of the \ref nanogui::ColorPicker::m_pick_button.
+    void set_pick_button_caption(const std::string &caption) { m_pick_button->set_caption(caption); }
 
-    /// Sets the current caption of the \ref nanogui::ColorPicker::mPickButton.
-    void setPickButtonCaption(const std::string &caption) { mPickButton->setCaption(caption); }
+    /// The current caption of the \ref nanogui::ColorPicker::m_reset_button.
+    const std::string &reset_button_caption() { return m_reset_button->caption(); }
 
-    /// The current caption of the \ref nanogui::ColorPicker::mResetButton.
-    const std::string &resetButtonCaption() { return mResetButton->caption(); }
-
-    /// Sets the current caption of the \ref nanogui::ColorPicker::mResetButton.
-    void setResetButtonCaption(const std::string &caption) { mResetButton->setCaption(caption); }
-
+    /// Sets the current caption of the \ref nanogui::ColorPicker::m_reset_button.
+    void set_reset_button_caption(const std::string &caption) { m_reset_button->set_caption(caption); }
 protected:
     /// The "fast" callback executed when the ColorWheel has changed.
-    std::function<void(const Color &)> mCallback;
+    std::function<void(const Color &)> m_callback;
 
     /**
      * The callback to execute when a new Color is selected on the ColorWheel
-     * **and** the user clicks the \ref nanogui::ColorPicker::mPickButton or
-     * \ref nanogui::ColorPicker::mResetButton.
+     * **and** the user clicks the \ref nanogui::ColorPicker::m_pick_button or
+     * \ref nanogui::ColorPicker::m_reset_button.
      */
-    std::function<void(const Color &)> mFinalCallback;
+    std::function<void(const Color &)> m_final_callback;
 
     /// The ColorWheel for this ColorPicker (the actual widget allowing selection).
-    ColorWheel *mColorWheel;
+    ColorWheel *m_color_wheel;
 
     /**
      * The Button used to signal that the current value on the ColorWheel is the
      * desired color to be chosen.  The default value for the caption of this
      * Button is ``"Pick"``.  You can change it using
-     * \ref nanogui::ColorPicker::setPickButtonCaption if you need.
+     * \ref nanogui::ColorPicker::set_pick_button_caption if you need.
      *
      * The color of this Button will not affect \ref nanogui::ColorPicker::color
      * until the user has actively selected by clicking this pick button.
-     * Similarly, the \ref nanogui::ColorPicker::mCallback function is only
+     * Similarly, the \ref nanogui::ColorPicker::m_callback function is only
      * called when a user selects a new Color using by clicking this Button.
      */
-    Button *mPickButton;
+    Button *m_pick_button;
 
     /**
      * Remains the Color of the active color selection, until the user picks a
      * new Color on the ColorWheel **and** selects the
-     * \ref nanogui::ColorPicker::mPickButton.  The default value for the
+     * \ref nanogui::ColorPicker::m_pick_button.  The default value for the
      * caption of this Button is ``"Reset"``.  You can change it using
-     * \ref nanogui::ColorPicker::setResetButtonCaption if you need.
+     * \ref nanogui::ColorPicker::set_reset_button_caption if you need.
      */
-    Button *mResetButton;
-
-public:
-    EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+    Button *m_reset_button;
 };
 
 NAMESPACE_END(nanogui)
