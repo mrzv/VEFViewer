@@ -7,7 +7,7 @@ if                      (NOT CMAKE_BUILD_TYPE)
     set_property        (CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS "Debug" "Release" "MinSizeRel" "RelWithDebInfo")
 endif                   (NOT CMAKE_BUILD_TYPE)
 
-set                     (CMAKE_CXX_STANDARD 11)
+set                     (CMAKE_CXX_STANDARD 17)
 
 set                     (NANOGUI_DIR            ext/nanogui)
 set                     (NANOGUI_BUILD_EXAMPLE  OFF CACHE BOOL " " FORCE)
@@ -64,7 +64,7 @@ foreach                 (shader_source ${shader_sources})
     set                 (shaders ${shaders} ${shader_source}.c)
 endforeach              ()
 
-add_library             (format         src/format.cc src/posix.cc)
+add_library             (format         src/format.cc)
 add_executable          (VEFViewer      VEFViewer.cpp  ${shaders} src/parse_stl.cpp src/nano_obj.cc
                                         src/models/model.cpp
                                         src/models/vertex-model.cpp

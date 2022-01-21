@@ -5,15 +5,12 @@
 #include <nanogui/layout.h>
 #include <nanogui/label.h>
 #include <nanogui/button.h>
-#include <nanogui/entypo.h>
 #include <nanogui/textbox.h>
 #include <nanogui/slider.h>
 
 #if defined(WIN32)
 #include <windows.h>
 #endif
-
-#include <nanogui/glutil.h>
 
 #include <iostream>
 #include <fstream>

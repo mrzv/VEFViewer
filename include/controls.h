@@ -2,7 +2,6 @@
 #define VEFVIEWER_TRANSLATION_H
 
 #include <nanogui/nanogui.h>
-#include <nanogui/glutil.h>
 
 namespace   ng = nanogui;
 
