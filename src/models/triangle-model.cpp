@@ -38,12 +38,12 @@ TriangleModel(const std::string&      name,
 
     n_ = triangles.size();
     ng::MatrixXu indices(3, triangles.size());
-    ng::MatrixXf normals(3, points.size());
+    ng::MatrixXf normals = ng::MatrixXf::Zero(3, points.size());
     ng::MatrixXf positions(3, points.size());
     int i = 0;
     for (auto& p : points)
     {
-        positions.col(i) = p;
+        positions.col(i) = ng::to_eigen(p);
         ++i;
     }
 
@@ -73,11 +73,11 @@ init_window(ng::Window* window)
 {
     Model::init_window(window);
 
-    auto b = new ng::Button(tools_, "", ENTYPO_ICON_SHARE);
-    b->setFlags(nanogui::Button::ToggleButton);
-    b->setPushed(wireframe_);
-    b->setChangeCallback([this](bool state) { wireframe_ = state; });
-    b->setTooltip("wireframe");
+    auto b = new ng::Button(tools_, "", FA_SHARE);
+    b->set_flags(nanogui::Button::ToggleButton);
+    b->set_pushed(wireframe_);
+    b->set_change_callback([this](bool state) { wireframe_ = state; });
+    b->set_tooltip("wireframe");
 }
 
 void
@@ -261,4 +261,3 @@ load_ply_model(const std::string& fn)
 
     return std::unique_ptr<Model>(new TriangleModel(fn, points, triangles));
 }
-

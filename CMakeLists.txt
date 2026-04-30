@@ -14,18 +14,21 @@ set                     (NANOGUI_BUILD_EXAMPLE  OFF CACHE BOOL " " FORCE)
 set                     (NANOGUI_BUILD_PYTHON   OFF CACHE BOOL " " FORCE)
 set                     (NANOGUI_BUILD_SHARED   OFF CACHE BOOL " " FORCE)
 set                     (NANOGUI_INSTALL        OFF CACHE BOOL " " FORCE)
+set                     (NANOGUI_BACKEND        OpenGL CACHE STRING " " FORCE)
 add_subdirectory        (${NANOGUI_DIR})
 
 find_package (Eigen3 REQUIRED NO_MODULE)
 
 set                     (NANOGUI_LIBRARY nanogui)
 include_directories     (${CMAKE_SOURCE_DIR}/include
+                         ${CMAKE_SOURCE_DIR}/include/zstr
                          ${NANOGUI_DIR}/include
                          SYSTEM ${NANOGUI_DIR}/ext/glfw/include
                          ${NANOGUI_DIR}/ext/nanovg/src)
 
 if                      (APPLE)
   set                   (CMAKE_CXX_FLAGS "-stdlib=libc++")
+  add_definitions       (-DGL_SILENCE_DEPRECATION)
   # Find standard libraries needed for OpenGL/GLFW
   find_library          (cocoa_library Cocoa)
   find_library          (opengl_library OpenGL)

@@ -20,11 +20,13 @@ struct Controls: public ng::Arcball
                 double dt    = glfwGetTime() - start_time_;
                 if (dt > 0)
                 {
-                    double speed = (p - start_).norm();
+                    double dx = (double) p.x() - (double) start_.x();
+                    double dy = (double) p.y() - (double) start_.y();
+                    double speed = std::sqrt(dx * dx + dy * dy);
                            speed /= dt;
                     if (speed > 500 || modifiers == GLFW_MOD_CONTROL)
                     {
-                        spin_axis_ = Arcball::mIncr.vec().normalized();
+                        spin_axis_ = ng::from_eigen(Arcball::mIncr.vec().normalized());
                         spin_angle_ = 2*std::acos(Arcball::mIncr.w());
                         spin_time_ = glfwGetTime();
                         spinning_ = true;
@@ -40,7 +42,7 @@ struct Controls: public ng::Arcball
                 start_time_ = glfwGetTime();
                 start_ = p;
                 if (spinning_)
-                    mQuat = (Eigen::AngleAxisf(spin_angle_ * (glfwGetTime() - spin_time_), spin_axis_) * mQuat).normalized();
+                    mQuat = (Eigen::AngleAxisf(spin_angle_ * (glfwGetTime() - spin_time_), ng::to_eigen(spin_axis_)) * mQuat).normalized();
                 spinning_  = false;
 
                 Arcball::button(p, down);
@@ -79,19 +81,21 @@ struct Controls: public ng::Arcball
         {
             if (active_)
             {
-                mat_(0,3) +=  float(last_.x() - start_.x()) / mSize.x() * 2;
-                mat_(1,3) += -float(last_.y() - start_.y()) / mSize.y() * 2;
+                mat_[3][0] +=  float(last_.x() - start_.x()) / mSize.x() * 2;
+                mat_[3][1] += -float(last_.y() - start_.y()) / mSize.y() * 2;
             }
             active_ = false;
         }
     }
 
     void                motion(const ng::Vector2i& p)               { last_ = p; }
-    void                reset()                                     { mat_ = ng::Matrix4f::Identity(); }
+    void                reset()                                     { mat_ = ng::Matrix4f(1.f); }
 
     ng::Matrix4f        projection(ng::Matrix4f m) const
     {
-        m.topLeftCorner<2,2>() *= scale_;
+        for (int col = 0; col < 2; ++col)
+            for (int row = 0; row < 2; ++row)
+                m[col][row] *= scale_;
         return translation_matrix() * m;
     }
 
@@ -102,8 +106,8 @@ struct Controls: public ng::Arcball
 
         res_ = mat_;
 
-        res_(0,3) +=  float(last_.x() - start_.x()) / mSize.x() * 2;
-        res_(1,3) += -float(last_.y() - start_.y()) / mSize.y() * 2;
+        res_[3][0] +=  float(last_.x() - start_.x()) / mSize.x() * 2;
+        res_[3][1] += -float(last_.y() - start_.y()) / mSize.y() * 2;
 
         return res_;
     }
@@ -112,15 +116,18 @@ struct Controls: public ng::Arcball
     {
         if (spinning_)
         {
-            ng::Matrix4f m = ng::Matrix4f::Identity();
-            m.topLeftCorner<3,3>() = (Eigen::AngleAxisf(spin_angle_ * (glfwGetTime() - spin_time_), spin_axis_) * mQuat).normalized().toRotationMatrix();
+            auto rotation = (Eigen::AngleAxisf(spin_angle_ * (glfwGetTime() - spin_time_), ng::to_eigen(spin_axis_)) * mQuat).normalized().toRotationMatrix();
+            ng::Matrix4f m(1.f);
+            for (int col = 0; col < 3; ++col)
+                for (int row = 0; row < 3; ++row)
+                    m[col][row] = rotation(row, col);
             return m;
         }
         return Arcball::matrix();
     }
 
     ng::Vector2i            start_, last_;
-    ng::Matrix4f            mat_;
+    ng::Matrix4f            mat_ = ng::Matrix4f(1.f);
     mutable ng::Matrix4f    res_;
     bool                    active_ = false;
     float                   scale_ = 0.;

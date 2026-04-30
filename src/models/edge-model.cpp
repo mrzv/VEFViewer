@@ -45,7 +45,7 @@ EdgeModel(const std::string&      name,
     ng::MatrixXf positions(3, points.size());
     int i = 0;
     for (auto& p : points)
-        positions.col(i++) = p;
+        positions.col(i++) = ng::to_eigen(p);
 
     i = 0;
     for (auto& edge : edges)

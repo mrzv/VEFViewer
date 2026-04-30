@@ -68,30 +68,30 @@ class VEFViewer: public ng::Screen
 {
     public:
         VEFViewer():
-            ng::Screen(Eigen::Vector2i(800, 600), "VEFViewer"),
+            ng::Screen(ng::Vector2i(800, 600), "VEFViewer"),
             controls_(-2.)
         {
             using namespace nanogui;
 
             model_window_ = new Window(this, "Models");
             Window* window = model_window_;
-            window->setPosition(Vector2i(15, 15));
-            window->setLayout(new GroupLayout());
+            window->set_position(Vector2i(15, 15));
+            window->set_layout(new GroupLayout());
 
             Widget* tools = new Widget(window);
-            tools->setLayout(new BoxLayout(Orientation::Horizontal, Alignment::Middle, 0, 6));
+            tools->set_layout(new BoxLayout(Orientation::Horizontal, Alignment::Middle, 0, 6));
             Button* b = new Button(tools, "Open");
-            b->setCallback([&,window]
+            b->set_callback([&,window]
                            {
-                               auto fn = file_dialog({
-                                                        {"vrt", "Vertices"},
-                                                        {"edg", "Edges"},
-                                                        {"obj", "Object files"},
-                                                        {"tri", "Triangles"}
-                                                     },
-                                                     false);
-                               if (fn.empty())
+                               auto result = file_dialog(this, FileDialogType::Open, {
+                                                            {"vrt", "Vertices"},
+                                                            {"edg", "Edges"},
+                                                            {"obj", "Object files"},
+                                                            {"tri", "Triangles"}
+                                                        });
+                               if (result.empty())
                                    return;
+                               const auto &fn = result.front();
                                auto&& m = load_model_by_filetype(fn);
                                m->init_window(window);
                                add_model(std::move(m));
@@ -99,23 +99,26 @@ class VEFViewer: public ng::Screen
                                perform_layout();
                            });
             b = new Button(tools, "Recenter");
-            b->setCallback([&] { recenter(true); });
+            b->set_callback([&] { recenter(true); });
 
             background_window_ = new Window(this, "Background");
-            background_window_->setLayout(new GroupLayout());
+            background_window_->set_layout(new GroupLayout());
             background_window_->center();
             auto color_wheel = new ng::ColorWheel(background_window_, background_);
-            color_wheel->setCallback([this](const nanogui::Color& color) { background_ = color.head<3>(); setBackground(background_); });
-            background_window_->setVisible(false);
+            color_wheel->set_callback([this](const nanogui::Color& color) {
+                background_ = ng::Vector3f(color.r(), color.g(), color.b());
+                set_background(background_);
+            });
+            background_window_->set_visible(false);
 
-            performLayout(mNVGContext);
+            Screen::perform_layout();
             controls_.setSize(size());
 
-            setBackground(background_);
+            set_background(background_);
         }
 
         void            add_model(std::unique_ptr<Model> m)         { if (m) models_.emplace_back(std::move(m)); }
-        void            perform_layout()                            { performLayout(mNVGContext); }
+        void            perform_layout()                            { Screen::perform_layout(); }
         ng::Window*     model_window() const                        { return model_window_; }
         void            recenter(bool visible_only = false)
         {
@@ -138,7 +141,7 @@ class VEFViewer: public ng::Screen
                 ++it;
 
             if (it == models_.end())
-                return Model::BBox { ng::Vector3f::Zero(), ng::Vector3f::Zero() };
+                return Model::BBox { ng::Vector3f(0.f), ng::Vector3f(0.f) };
 
             Model::BBox bbox = (*it)->bbox();
             ng::Vector3f& scene_min = std::get<0>(bbox);
@@ -163,47 +166,47 @@ class VEFViewer: public ng::Screen
 
         virtual void    draw(NVGcontext *ctx) override                          { Screen::draw(ctx); if (saving_) savePPM(); }
 
-        virtual bool    resizeEvent(const ng::Vector2i& s) override
+        virtual bool    resize_event(const ng::Vector2i& s) override
         {
             controls_.setSize(s);
             return true;
         }
 
-        virtual bool    mouseButtonEvent(const nanogui::Vector2i &p, int button, bool down, int modifiers) override
+        virtual bool    mouse_button_event(const nanogui::Vector2i &p, int button, bool down, int modifiers) override
         {
-            if (Screen::mouseButtonEvent(p,button,down,modifiers))
+            if (Screen::mouse_button_event(p,button,down,modifiers))
                 return true;
 
             controls_.mouseButtonEvent(p, button, down, modifiers);
             return true;
         }
 
-        virtual bool    mouseMotionEvent(const nanogui::Vector2i &p, const nanogui::Vector2i &rel, int button, int modifiers) override
+        virtual bool    mouse_motion_event(const nanogui::Vector2i &p, const nanogui::Vector2i &rel, int button, int modifiers) override
         {
             controls_.mouseMotionEvent(p, rel, button, modifiers);
             return true;
         }
 
-        virtual bool keyboardEvent(int key, int scancode, int action, int modifiers) override
+        virtual bool keyboard_event(int key, int scancode, int action, int modifiers) override
         {
-            if (Screen::keyboardEvent(key, scancode, action, modifiers))
+            if (Screen::keyboard_event(key, scancode, action, modifiers))
                 return true;
 
             if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS)
             {
-                setVisible(false);
+                set_visible(false);
                 return true;
             }
 
             if (key == GLFW_KEY_M && action == GLFW_PRESS && !saving_)
             {
-                model_window_->setVisible(!model_window_->visible());
+                model_window_->set_visible(!model_window_->visible());
                 return true;
             }
 
             if (key == GLFW_KEY_B && action == GLFW_PRESS && !saving_)
             {
-                background_window_->setVisible(!background_window_->visible());
+                background_window_->set_visible(!background_window_->visible());
                 return true;
             }
 
@@ -212,17 +215,20 @@ class VEFViewer: public ng::Screen
                 if (saving_)
                 {
                     saving_ = false;
-                    model_window_->setVisible(model_visible_before_save_);
-                    background_window_->setVisible(background_visible_before_save_);
+                    model_window_->set_visible(model_visible_before_save_);
+                    background_window_->set_visible(background_visible_before_save_);
                 } else
                 {
                     save_frame_ = 0;
-                    save_name_ = ng::file_dialog({{"", "Prefix for portable pixmap images"}}, true);
+                    auto result = ng::file_dialog(this, ng::FileDialogType::Save);
+                    if (result.empty())
+                        return true;
+                    save_name_ = result.front();
                     saving_ = true;
                     model_visible_before_save_ = model_window_->visible();
                     background_visible_before_save_ = background_window_->visible();
-                    model_window_->setVisible(false);
-                    background_window_->setVisible(false);
+                    model_window_->set_visible(false);
+                    background_window_->set_visible(false);
                 }
 
                 return true;
@@ -231,27 +237,34 @@ class VEFViewer: public ng::Screen
             return false;
         }
 
-        virtual bool    scrollEvent(const ng::Vector2i &p, const ng::Vector2f &rel) override
+        virtual bool    scroll_event(const ng::Vector2i &p, const ng::Vector2f &rel) override
         {
-            if (Screen::scrollEvent(p, rel))
+            if (Screen::scroll_event(p, rel))
                 return true;
 
             controls_.scrollEvent(p, rel);
             return true;
         }
 
-        virtual void    drawContents() override
+        virtual void    draw_contents() override
         {
             glEnable(GL_DEPTH_TEST);
-            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            clear();
 
-            ng::Matrix4f projection = ng::Matrix4f::Identity();
-            projection.topLeftCorner<3,3>() /= range_.norm() / 1.9;
-            projection.row(0)               *= (float) mSize.y() / (float) mSize.x();
+            ng::Matrix4f projection(1.f);
+            float scene_scale = ng::norm(range_) / 1.9f;
+            if (scene_scale != 0.f) {
+                for (int col = 0; col < 3; ++col)
+                    for (int row = 0; row < 3; ++row)
+                        projection[col][row] /= scene_scale;
+            }
+            for (int col = 0; col < 4; ++col)
+                projection[col][0] *= (float) size().y() / (float) size().x();
             projection                       = controls_.projection(projection);
 
-            ng::Matrix4f model = ng::Matrix4f::Identity();
-            model.topRightCorner<3,1>() = -center_;
+            ng::Matrix4f model(1.f);
+            for (int i = 0; i < 3; ++i)
+                model[3][i] = -center_[i];
 
             ng::Matrix4f view         = controls_.rotation_matrix();
 
@@ -264,18 +277,19 @@ class VEFViewer: public ng::Screen
         void            savePPM()
         {
             glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-            std::vector<GLubyte> pixels(3 * mFBSize.x() * mFBSize.y());
-            glReadPixels(0, 0, mFBSize.x(), mFBSize.y(), GL_RGB, GL_UNSIGNED_BYTE, &pixels[0]);
+            const ng::Vector2i &fb_size = framebuffer_size();
+            std::vector<GLubyte> pixels(3 * fb_size.x() * fb_size.y());
+            glReadPixels(0, 0, fb_size.x(), fb_size.y(), GL_RGB, GL_UNSIGNED_BYTE, &pixels[0]);
             auto outfn = fmt::format("{}-{:05}.ppm", save_name_, save_frame_++);
             fmt::print("Saving screenshot to {}\n", outfn);
             std::ofstream out(outfn, std::ios::binary);
-            out << "P6\n" << mFBSize.x() << ' ' << mFBSize.y() << "\n255\n";
+            out << "P6\n" << fb_size.x() << ' ' << fb_size.y() << "\n255\n";
             out.write((char*) &pixels[0], pixels.size());
         }
     private:
         std::list<std::unique_ptr<Model>>       models_;
         Controls                                controls_;
-        ng::Vector3f                            center_ = ng::Vector3f::Zero();
+        ng::Vector3f                            center_ = ng::Vector3f(0.f);
         ng::Vector3f                            range_;
         ng::Window*                             model_window_;
         ng::Window*                             background_window_;
@@ -371,10 +385,10 @@ int main(int argc, char *argv[])
         app->recenter();
         app->perform_layout();
 
-        app->drawAll();
-        app->setVisible(true);
+        app->draw_all();
+        app->set_visible(true);
 
-        nanogui::mainloop();
+        nanogui::run();
 
         delete app;
 

@@ -27,29 +27,29 @@ init_window(ng::Window* window)
     Model::init_window(window);
 
     auto panel = new ng::Widget(window);
-    panel->setLayout(new ng::BoxLayout(ng::Orientation::Horizontal, ng::Alignment::Middle, 0, 20));
+    panel->set_layout(new ng::BoxLayout(ng::Orientation::Horizontal, ng::Alignment::Middle, 0, 20));
 
     auto slider = new ng::Slider(panel);
-    slider->setValue(0);
-    slider->setTooltip("model");
+    slider->set_value(0);
+    slider->set_tooltip("model");
 
     auto intBox = new ng::IntBox<int>(panel);
-    intBox->setFixedSize(ng::Vector2i(60, 25));
-    intBox->setValue(i_);
-    intBox->setMinMaxValues(0, models_.size() - 1);
-    intBox->setSpinnable(true);
-    intBox->setCallback([this,slider](int i)
+    intBox->set_fixed_size(ng::Vector2i(60, 25));
+    intBox->set_value(i_);
+    intBox->set_min_max_values(0, models_.size() - 1);
+    intBox->set_spinnable(true);
+    intBox->set_callback([this,slider](int i)
                         {
                             i_ = i;
-                            slider->setValue(float(i_) / (models_.size() - 1));
+                            slider->set_value(float(i_) / (models_.size() - 1));
                         });
-    slider->setCallback([this,intBox](float x)
+    slider->set_callback([this,intBox](float x)
                         {
                             i_ = x * (models_.size() - 1);
-                            intBox->setValue(i_);
+                            intBox->set_value(i_);
                         });
 
-    color_wheel_->setCallback([this](const nanogui::Color& color)
+    color_wheel_->set_callback([this](const nanogui::Color& color)
                               {
                                 color_ = color;
                                 for(auto& m : models_)

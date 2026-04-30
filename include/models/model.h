@@ -3,6 +3,7 @@
 
 #include <nanogui/nanogui.h>
 #include <nanogui/colorwheel.h>
+#include <nanogui/glutil.h>
 #include <nanogui/popupbutton.h>
 
 namespace ng = nanogui;

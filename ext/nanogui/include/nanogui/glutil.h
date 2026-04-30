@@ -14,7 +14,12 @@
 
 #include <nanogui/opengl.h>
 #include <Eigen/Geometry>
+#include <algorithm>
+#include <fstream>
+#include <iostream>
 #include <map>
+#include <sstream>
+#include <type_traits>
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 namespace half_float { class half; }
@@ -47,6 +52,24 @@ NAMESPACE_END(detail)
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 
 using Eigen::Quaternionf;
+using MatrixXf = Eigen::Matrix<float, Eigen::Dynamic, Eigen::Dynamic>;
+using MatrixXu = Eigen::Matrix<uint32_t, Eigen::Dynamic, Eigen::Dynamic>;
+
+inline Eigen::Vector2f to_eigen(const Vector2f &v) { return { v.x(), v.y() }; }
+inline Eigen::Vector3f to_eigen(const Vector3f &v) { return { v.x(), v.y(), v.z() }; }
+inline Eigen::Vector4f to_eigen(const Vector4f &v) { return { v.x(), v.y(), v.z(), v.w() }; }
+
+inline Vector2f from_eigen(const Eigen::Vector2f &v) { return { v.x(), v.y() }; }
+inline Vector3f from_eigen(const Eigen::Vector3f &v) { return { v.x(), v.y(), v.z() }; }
+inline Vector4f from_eigen(const Eigen::Vector4f &v) { return { v.x(), v.y(), v.z(), v.w() }; }
+
+inline Matrix4f from_eigen(const Eigen::Matrix4f &m) {
+    Matrix4f result(1.f);
+    for (int col = 0; col < 4; ++col)
+        for (int row = 0; row < 4; ++row)
+            result[col][row] = m(row, col);
+    return result;
+}
 
 class GLUniformBuffer;
 
@@ -84,6 +107,8 @@ public:
     GLShader()
         : mVertexShader(0), mFragmentShader(0), mGeometryShader(0),
           mProgramShader(0), mVertexArrayObject(0) { }
+
+    ~GLShader() { free(); }
 
     /**
      * \brief Initialize the shader using the specified source strings.
@@ -244,6 +269,24 @@ public:
         glUniformMatrix3fv(uniform(name, warn), 1, GL_FALSE, affine.template cast<float>().data());
     }
 
+    /// Initialize a uniform parameter with a NanoGUI matrix.
+    template <typename T, size_t Size>
+    void setUniform(const std::string &name, const Matrix<T, Size> &mat, bool warn = true) {
+        float values[Size * Size];
+        for (size_t col = 0; col < Size; ++col)
+            for (size_t row = 0; row < Size; ++row)
+                values[col * Size + row] = (float) mat[col][row];
+
+        if constexpr (Size == 2)
+            glUniformMatrix2fv(uniform(name, warn), 1, GL_FALSE, values);
+        else if constexpr (Size == 3)
+            glUniformMatrix3fv(uniform(name, warn), 1, GL_FALSE, values);
+        else if constexpr (Size == 4)
+            glUniformMatrix4fv(uniform(name, warn), 1, GL_FALSE, values);
+        else
+            static_assert(Size >= 2 && Size <= 4, "Unsupported uniform matrix size");
+    }
+
     /// Initialize a uniform parameter with a boolean value
     void setUniform(const std::string &name, bool value, bool warn = true) {
         glUniform1i(uniform(name, warn), (int)value);
@@ -295,6 +338,34 @@ public:
     template <typename T, typename std::enable_if<detail::type_traits<T>::integral == 0, int>::type = 0>
     void setUniform(const std::string &name, const Eigen::Matrix<T, 4, 1>  &v, bool warn = true) {
         glUniform4f(uniform(name, warn), (float) v.x(), (float) v.y(), (float) v.z(), (float) v.w());
+    }
+
+    /// Initialize a uniform parameter with a NanoGUI vector.
+    template <typename T, size_t Size>
+    void setUniform(const std::string &name, const Array<T, Size> &v, bool warn = true) {
+        if constexpr (std::is_integral_v<T> || std::is_same_v<T, bool>) {
+            if constexpr (Size == 1)
+                glUniform1i(uniform(name, warn), (int) v[0]);
+            else if constexpr (Size == 2)
+                glUniform2i(uniform(name, warn), (int) v[0], (int) v[1]);
+            else if constexpr (Size == 3)
+                glUniform3i(uniform(name, warn), (int) v[0], (int) v[1], (int) v[2]);
+            else if constexpr (Size == 4)
+                glUniform4i(uniform(name, warn), (int) v[0], (int) v[1], (int) v[2], (int) v[3]);
+            else
+                static_assert(Size >= 1 && Size <= 4, "Unsupported uniform vector size");
+        } else {
+            if constexpr (Size == 1)
+                glUniform1f(uniform(name, warn), (float) v[0]);
+            else if constexpr (Size == 2)
+                glUniform2f(uniform(name, warn), (float) v[0], (float) v[1]);
+            else if constexpr (Size == 3)
+                glUniform3f(uniform(name, warn), (float) v[0], (float) v[1], (float) v[2]);
+            else if constexpr (Size == 4)
+                glUniform4f(uniform(name, warn), (float) v[0], (float) v[1], (float) v[2], (float) v[3]);
+            else
+                static_assert(Size >= 1 && Size <= 4, "Unsupported uniform vector size");
+        }
     }
 
     /// Initialize a uniform buffer with a uniform buffer object
@@ -390,6 +461,265 @@ protected:
      */
     std::map<std::string, std::string> mDefinitions;
 };
+
+NAMESPACE_BEGIN(detail)
+
+inline std::string apply_glshader_definitions(const std::string &source,
+                                              const std::map<std::string, std::string> &definitions) {
+    if (definitions.empty())
+        return source;
+
+    std::ostringstream define_stream;
+    for (const auto &kv : definitions)
+        define_stream << "#define " << kv.first << ' ' << kv.second << '\n';
+
+    if (source.rfind("#version", 0) == 0) {
+        size_t line_end = source.find('\n');
+        if (line_end != std::string::npos)
+            return source.substr(0, line_end + 1) + define_stream.str() + source.substr(line_end + 1);
+    }
+
+    return define_stream.str() + source;
+}
+
+inline GLuint compile_glshader_stage(GLenum stage, const std::string &name, const std::string &source) {
+    GLuint shader = glCreateShader(stage);
+    const char *source_ptr = source.c_str();
+    glShaderSource(shader, 1, &source_ptr, nullptr);
+    glCompileShader(shader);
+
+    GLint status = GL_FALSE;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &status);
+    if (status == GL_TRUE)
+        return shader;
+
+    char log[4096];
+    GLsizei log_length = 0;
+    glGetShaderInfoLog(shader, (GLsizei) sizeof(log), &log_length, log);
+    glDeleteShader(shader);
+
+    const char *stage_name =
+        stage == GL_VERTEX_SHADER ? "vertex" :
+        stage == GL_FRAGMENT_SHADER ? "fragment" : "geometry";
+    throw std::runtime_error("GLShader::init(\"" + name + "\"): unable to compile " +
+                             stage_name + " shader:\n\n" + std::string(log, log_length));
+}
+
+inline uint32_t primitive_index_count(int type, uint32_t count) {
+    switch (type) {
+        case GL_LINES:     return count * 2;
+        case GL_TRIANGLES: return count * 3;
+        default:           return count;
+    }
+}
+
+NAMESPACE_END(detail)
+
+inline bool GLShader::init(const std::string &name, const std::string &vertex_str,
+                           const std::string &fragment_str,
+                           const std::string &geometry_str) {
+    free();
+
+    mName = name;
+    mVertexShader = detail::compile_glshader_stage(
+        GL_VERTEX_SHADER, name, detail::apply_glshader_definitions(vertex_str, mDefinitions));
+    mFragmentShader = detail::compile_glshader_stage(
+        GL_FRAGMENT_SHADER, name, detail::apply_glshader_definitions(fragment_str, mDefinitions));
+
+#if defined(GL_GEOMETRY_SHADER)
+    if (!geometry_str.empty())
+        mGeometryShader = detail::compile_glshader_stage(
+            GL_GEOMETRY_SHADER, name, detail::apply_glshader_definitions(geometry_str, mDefinitions));
+#else
+    if (!geometry_str.empty())
+        throw std::runtime_error("GLShader::init(\"" + name + "\"): geometry shaders are not supported");
+#endif
+
+    mProgramShader = glCreateProgram();
+    glAttachShader(mProgramShader, mVertexShader);
+    glAttachShader(mProgramShader, mFragmentShader);
+    if (mGeometryShader)
+        glAttachShader(mProgramShader, mGeometryShader);
+    glLinkProgram(mProgramShader);
+
+    GLint status = GL_FALSE;
+    glGetProgramiv(mProgramShader, GL_LINK_STATUS, &status);
+    if (status != GL_TRUE) {
+        char log[4096];
+        GLsizei log_length = 0;
+        glGetProgramInfoLog(mProgramShader, (GLsizei) sizeof(log), &log_length, log);
+        free();
+        throw std::runtime_error("GLShader::init(\"" + name + "\"): unable to link shader:\n\n" +
+                                 std::string(log, log_length));
+    }
+
+    glGenVertexArrays(1, &mVertexArrayObject);
+    return true;
+}
+
+inline bool GLShader::initFromFiles(const std::string &name,
+                                    const std::string &vertex_fname,
+                                    const std::string &fragment_fname,
+                                    const std::string &geometry_fname) {
+    auto read_file = [](const std::string &filename) {
+        std::ifstream input(filename);
+        if (!input)
+            throw std::runtime_error("GLShader::initFromFiles(): could not open \"" + filename + "\"");
+        std::ostringstream stream;
+        stream << input.rdbuf();
+        return stream.str();
+    };
+
+    return init(name, read_file(vertex_fname), read_file(fragment_fname),
+                geometry_fname.empty() ? std::string() : read_file(geometry_fname));
+}
+
+inline void GLShader::bind() {
+    glUseProgram(mProgramShader);
+    glBindVertexArray(mVertexArrayObject);
+}
+
+inline void GLShader::free() {
+    for (auto &entry : mBufferObjects) {
+        if (entry.second.id)
+            glDeleteBuffers(1, &entry.second.id);
+    }
+    mBufferObjects.clear();
+
+    if (mVertexArrayObject) {
+        glDeleteVertexArrays(1, &mVertexArrayObject);
+        mVertexArrayObject = 0;
+    }
+    if (mProgramShader) {
+        glDeleteProgram(mProgramShader);
+        mProgramShader = 0;
+    }
+    if (mVertexShader) {
+        glDeleteShader(mVertexShader);
+        mVertexShader = 0;
+    }
+    if (mFragmentShader) {
+        glDeleteShader(mFragmentShader);
+        mFragmentShader = 0;
+    }
+    if (mGeometryShader) {
+        glDeleteShader(mGeometryShader);
+        mGeometryShader = 0;
+    }
+}
+
+inline GLint GLShader::attrib(const std::string &name, bool warn) const {
+    GLint result = glGetAttribLocation(mProgramShader, name.c_str());
+    if (result == -1 && warn)
+        std::cerr << "GLShader::attrib(" << mName << ", " << name << "): attribute not found" << std::endl;
+    return result;
+}
+
+inline GLint GLShader::uniform(const std::string &name, bool warn) const {
+    GLint result = glGetUniformLocation(mProgramShader, name.c_str());
+    if (result == -1 && warn)
+        std::cerr << "GLShader::uniform(" << mName << ", " << name << "): uniform not found" << std::endl;
+    return result;
+}
+
+inline void GLShader::invalidateAttribs() {
+    for (auto &entry : mBufferObjects)
+        entry.second.version = -1;
+}
+
+inline void GLShader::freeAttrib(const std::string &name) {
+    auto it = mBufferObjects.find(name);
+    if (it == mBufferObjects.end())
+        return;
+    if (it->second.id)
+        glDeleteBuffers(1, &it->second.id);
+    mBufferObjects.erase(it);
+}
+
+inline void GLShader::shareAttrib(const GLShader &otherShader, const std::string &name, const std::string &as) {
+    auto it = otherShader.mBufferObjects.find(name);
+    if (it == otherShader.mBufferObjects.end())
+        throw std::runtime_error("GLShader::shareAttrib(" + mName + ", " + name + "): buffer not found");
+    mBufferObjects[as.empty() ? name : as] = it->second;
+}
+
+inline void GLShader::drawArray(int type, uint32_t offset, uint32_t count) {
+    bind();
+    glDrawArrays((GLenum) type, (GLint) offset, (GLsizei) count);
+}
+
+inline void GLShader::drawIndexed(int type, uint32_t offset, uint32_t count) {
+    auto it = mBufferObjects.find("indices");
+    if (it == mBufferObjects.end())
+        throw std::runtime_error("GLShader::drawIndexed(" + mName + "): index buffer not found");
+
+    const Buffer &buf = it->second;
+    uint32_t primitive_size = detail::primitive_index_count(type, 1);
+    uint32_t first = offset * primitive_size;
+    uint32_t index_count = detail::primitive_index_count(type, count);
+    if (first + index_count > buf.size)
+        index_count = (uint32_t) std::max<int64_t>(0, (int64_t) buf.size - first);
+
+    bind();
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buf.id);
+    glDrawElements((GLenum) type, (GLsizei) index_count, buf.glType,
+                   (const void *) ((uintptr_t) first * buf.compSize));
+}
+
+inline const GLShader::Buffer &GLShader::attribBuffer(const std::string &name) {
+    auto it = mBufferObjects.find(name);
+    if (it == mBufferObjects.end())
+        throw std::runtime_error("GLShader::attribBuffer(" + mName + ", " + name + "): buffer not found");
+    return it->second;
+}
+
+inline void GLShader::uploadAttrib(const std::string &name, size_t size, int dim,
+                                   uint32_t compSize, GLuint glType, bool integral,
+                                   const void *data, int version) {
+    Buffer &buf = mBufferObjects[name];
+    if (buf.id && version != -1 && buf.version == version)
+        return;
+
+    if (!buf.id)
+        glGenBuffers(1, &buf.id);
+
+    buf.glType = glType;
+    buf.dim = (GLuint) dim;
+    buf.compSize = compSize;
+    buf.size = (GLuint) size;
+    buf.version = version;
+
+    bind();
+    if (name == "indices") {
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buf.id);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr) (size * compSize), data, GL_STATIC_DRAW);
+        return;
+    }
+
+    glBindBuffer(GL_ARRAY_BUFFER, buf.id);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr) (size * compSize), data, GL_STATIC_DRAW);
+
+    GLint attr = attrib(name, false);
+    if (attr < 0)
+        return;
+
+    glEnableVertexAttribArray((GLuint) attr);
+    if (integral)
+        glVertexAttribIPointer((GLuint) attr, dim, glType, 0, nullptr);
+    else
+        glVertexAttribPointer((GLuint) attr, dim, glType, GL_FALSE, 0, nullptr);
+}
+
+inline void GLShader::downloadAttrib(const std::string &name, size_t size, int /* dim */,
+                                     uint32_t compSize, GLuint /* glType */, void *data) {
+    auto it = mBufferObjects.find(name);
+    if (it == mBufferObjects.end())
+        throw std::runtime_error("GLShader::downloadAttrib(" + mName + ", " + name + "): buffer not found");
+
+    GLenum target = name == "indices" ? GL_ELEMENT_ARRAY_BUFFER : GL_ARRAY_BUFFER;
+    glBindBuffer(target, it->second.id);
+    glGetBufferSubData(target, 0, (GLsizeiptr) (size * compSize), data);
+}
 
 //  ----------------------------------------------------
 
@@ -638,7 +968,7 @@ struct Arcball {
      * \endrst
      */
     Arcball(const Quaternionf &quat)
-        : mActive(false), mLastPos(Vector2i::Zero()), mSize(Vector2i::Zero()),
+        : mActive(false), mLastPos(Vector2i(0)), mSize(Vector2i(0)),
           mQuat(quat),
           mIncr(Quaternionf::Identity()),
           mSpeedFactor(2.0f) { }
@@ -657,7 +987,7 @@ struct Arcball {
     /// Sets the rotation of this Arcball.  The Arcball will be marked as **not** active.
     void setState(const Quaternionf &state) {
         mActive = false;
-        mLastPos = Vector2i::Zero();
+        mLastPos = Vector2i(0);
         mQuat = state;
         mIncr = Quaternionf::Identity();
     }
@@ -714,7 +1044,7 @@ struct Arcball {
             return false;
 
         /* Based on the rotation controller from AntTweakBar */
-        float invMinDim = 1.0f / mSize.minCoeff();
+        float invMinDim = 1.0f / (float) std::min(mSize.x(), mSize.y());
         float w = (float) mSize.x(), h = (float) mSize.y();
 
         float ox = (mSpeedFactor * (2*mLastPos.x() - w) + w) - w - 1.0f;
@@ -727,14 +1057,15 @@ struct Arcball {
 
         Vector3f v0(ox, oy, 1.0f), v1(tx, ty, 1.0f);
         if (squared_norm(v0) > 1e-4f && squared_norm(v1) > 1e-4f) {
-            v0.normalize(); v1.normalize();
-            Vector3f axis = v0.cross(v1);
-            float sa = std::sqrt(axis.dot(axis)),
-                  ca = v0.dot(v1),
+            v0 = normalize(v0);
+            v1 = normalize(v1);
+            Vector3f axis = cross(v0, v1);
+            float sa = std::sqrt(dot(axis, axis)),
+                  ca = dot(v0, v1),
                   angle = std::atan2(sa, ca);
             if (tx*tx + ty*ty > 1.0f)
                 angle *= 1.0f + 0.2f * (std::sqrt(tx*tx + ty*ty) - 1.0f);
-            mIncr = Eigen::AngleAxisf(angle, axis.normalized());
+            mIncr = Eigen::AngleAxisf(angle, to_eigen(normalize(axis)));
             if (!std::isfinite(mIncr.norm()))
                 mIncr = Quaternionf::Identity();
         }
@@ -748,8 +1079,11 @@ struct Arcball {
      * bottom row.
      */
     Matrix4f matrix() const {
-        Matrix4f result2 = Matrix4f::Identity();
-        result2.block<3,3>(0, 0) = (mIncr * mQuat).toRotationMatrix();
+        Matrix4f result2(1.f);
+        Eigen::Matrix3f rotation = (mIncr * mQuat).toRotationMatrix();
+        for (int col = 0; col < 3; ++col)
+            for (int row = 0; row < 3; ++row)
+                result2[col][row] = rotation(row, col);
         return result2;
     }
 

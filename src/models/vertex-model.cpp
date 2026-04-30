@@ -43,7 +43,7 @@ VertexModel(const std::string&      name,
     int i = 0;
     for (auto& p : points)
     {
-        positions.col(i) = p;
+        positions.col(i) = ng::to_eigen(p);
         indices(i,0) = i;
         ++i;
     }
@@ -60,17 +60,17 @@ init_window(ng::Window* window)
     Model::init_window(window);
 
     auto panel = new ng::Widget(window);
-    panel->setLayout(new ng::BoxLayout(ng::Orientation::Horizontal, ng::Alignment::Middle, 0, 20));
+    panel->set_layout(new ng::BoxLayout(ng::Orientation::Horizontal, ng::Alignment::Middle, 0, 20));
 
     auto slider = new ng::Slider(panel);
-    slider->setValue(point_size_/max_point_size_);
-    slider->setTooltip("point size");
+    slider->set_value(point_size_/max_point_size_);
+    slider->set_tooltip("point size");
 
     auto textBox = new ng::TextBox(panel);
-    textBox->setFixedSize(ng::Vector2i(60, 25));
-    textBox->setValue(fmt::format("{:.2f}", point_size_));
+    textBox->set_fixed_size(ng::Vector2i(60, 25));
+    textBox->set_value(fmt::format("{:.2f}", point_size_));
 
-    slider->setCallback([this,textBox](float ps) { point_size_ = max_point_size_*ps; textBox->setValue(fmt::format("{:.2f}", point_size_)); });
+    slider->set_callback([this,textBox](float ps) { point_size_ = max_point_size_*ps; textBox->set_value(fmt::format("{:.2f}", point_size_)); });
 }
 
 void

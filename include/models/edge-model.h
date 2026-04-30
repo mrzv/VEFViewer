@@ -28,8 +28,8 @@ struct EdgeModel: public Model
     virtual void            draw(const ng::Matrix4f& mvp,
                                  const ng::Matrix4f& model,
                                  const ng::Matrix4f& view,
-                                 const ng::Matrix4f& projection) const;
-    virtual const BBox&     bbox() const                    { return bbox_; }
+                                 const ng::Matrix4f& projection) const override;
+    virtual const BBox&     bbox() const override           { return bbox_; }
 
     private:
                         EdgeModel(const EdgeModel&)   = delete;

@@ -36,10 +36,11 @@ SphereModel(const std::string&      name,
     // fill a sphere
     unsigned    rings   = 60;
     unsigned    sectors = 60;
-    n_ = rings * sectors;
-    ng::MatrixXu indices(3, n_ * 2);
-    ng::MatrixXf normals(3, n_);
-    ng::MatrixXf positions(3, n_);
+    size_t      vertex_count = rings * sectors;
+    n_ = vertex_count * 2;
+    ng::MatrixXu indices(3, n_);
+    ng::MatrixXf normals = ng::MatrixXf::Zero(3, vertex_count);
+    ng::MatrixXf positions(3, vertex_count);
     float const R = 1./(float)rings;
     float const S = 1./(float)sectors;
 
@@ -52,7 +53,7 @@ SphereModel(const std::string&      name,
             float const y = sin(2*M_PI * s * S) * sin(2*M_PI * r * R );
             float const z = cos(2*M_PI * r * R);
 
-            positions.col(vidx++) = ng::Vector3f { x, y, z };
+            positions.col(vidx++) = ng::to_eigen(ng::Vector3f { x, y, z });
             {
                 unsigned curRow  = r     * sectors;
                 unsigned nextRow = (r+1) * sectors;
@@ -77,11 +78,11 @@ init_window(ng::Window* window)
 {
     Model::init_window(window);
 
-    auto b = new ng::Button(tools_, "", ENTYPO_ICON_SHARE);
-    b->setFlags(nanogui::Button::ToggleButton);
-    b->setPushed(wireframe_);
-    b->setChangeCallback([this](bool state) { wireframe_ = state; });
-    b->setTooltip("wireframe");
+    auto b = new ng::Button(tools_, "", FA_SHARE);
+    b->set_flags(nanogui::Button::ToggleButton);
+    b->set_pushed(wireframe_);
+    b->set_change_callback([this](bool state) { wireframe_ = state; });
+    b->set_tooltip("wireframe");
 
 }
 
