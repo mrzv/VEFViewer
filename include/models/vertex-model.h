@@ -18,10 +18,7 @@ struct VertexModel: public Model
 
     virtual void            init_window(ng::Window* window) override;
 
-    virtual void            draw(const ng::Matrix4f& mvp,
-                                 const ng::Matrix4f& model,
-                                 const ng::Matrix4f& view,
-                                 const ng::Matrix4f& projection) const override;
+    virtual void            draw(const ng::Matrix4f& mvp) const override;
     virtual const BBox&     bbox() const override           { return bbox_; }
 
     private:
@@ -31,7 +28,7 @@ struct VertexModel: public Model
     private:
         BBox                    bbox_;
         size_t                  n_;
-        mutable ng::GLShader    shader_;
+        mutable ng::ref<ng::Shader> shader_;
         float                   point_size_;
         static constexpr float  max_point_size_ = 5.;
 };

@@ -3,8 +3,8 @@
 
 #include <nanogui/nanogui.h>
 #include <nanogui/colorwheel.h>
-#include <nanogui/glutil.h>
 #include <nanogui/popupbutton.h>
+#include <nanogui/shader.h>
 
 namespace ng = nanogui;
 
@@ -22,10 +22,7 @@ struct Model
 
     virtual void            init_window(ng::Window* window);
 
-    virtual void            draw(const ng::Matrix4f& mvp,
-                                 const ng::Matrix4f& model,
-                                 const ng::Matrix4f& view,
-                                 const ng::Matrix4f& projection) const  =0;
+    virtual void            draw(const ng::Matrix4f& mvp) const         =0;
     virtual const BBox&     bbox() const                                =0;
 
     bool                    visible() const                             { return visible_; }

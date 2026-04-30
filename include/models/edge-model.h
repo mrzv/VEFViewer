@@ -12,8 +12,6 @@ extern unsigned int  edge_frg_len;
 
 namespace       ng = nanogui;
 
-// TODO: currently doesn't use line_width_
-
 struct EdgeModel: public Model
 {
     typedef         std::tuple<unsigned,unsigned>                       Edge;
@@ -22,13 +20,9 @@ struct EdgeModel: public Model
 
                     EdgeModel(const std::string&      name,
                               const Points&           points,
-                              const Edges&            edges,
-                              float                   line_width  = 1.);
+                              const Edges&            edges);
 
-    virtual void            draw(const ng::Matrix4f& mvp,
-                                 const ng::Matrix4f& model,
-                                 const ng::Matrix4f& view,
-                                 const ng::Matrix4f& projection) const override;
+    virtual void            draw(const ng::Matrix4f& mvp) const override;
     virtual const BBox&     bbox() const override           { return bbox_; }
 
     private:
@@ -38,9 +32,7 @@ struct EdgeModel: public Model
     private:
         BBox                    bbox_;
         size_t                  n_;
-        mutable ng::GLShader    shader_;
-        float                   line_width_;
-        static constexpr float  max_line_width_ = 5.;
+        mutable ng::ref<ng::Shader> shader_;
 };
 
 std::unique_ptr<Model>

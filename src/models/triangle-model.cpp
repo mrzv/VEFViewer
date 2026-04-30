@@ -1,6 +1,7 @@
 #include <models/triangle-model.h>
 #include <fmt/format.h>
 #include <highfive/H5File.hpp>
+#include <nanogui/opengl.h>
 #include <happly.h>
 #include <nano_obj.h>
 
@@ -29,42 +30,36 @@ TriangleModel(const std::string&      name,
 
     bbox_ = BBox { min, max };
 
-    //shader_.initFromFiles(name, "vertex.glsl", "fragment.glsl");
-    shader_.init(
-        name,       // an identifying name
+    shader_ = new ng::Shader(
+        nullptr,
+        name,
         std::string(triangle_vrt, triangle_vrt + triangle_vrt_len),
         std::string(triangle_frg, triangle_frg + triangle_frg_len)
     );
 
-    n_ = triangles.size();
-    ng::MatrixXu indices(3, triangles.size());
-    ng::MatrixXf normals = ng::MatrixXf::Zero(3, points.size());
-    ng::MatrixXf positions(3, points.size());
-    int i = 0;
+    n_ = triangles.size() * 3;
+    std::vector<uint32_t> indices;
+    indices.reserve(n_);
+    std::vector<float> positions;
+    positions.reserve(points.size() * 3);
     for (auto& p : points)
     {
-        positions.col(i) = ng::to_eigen(p);
-        ++i;
+        positions.push_back(p.x());
+        positions.push_back(p.y());
+        positions.push_back(p.z());
     }
 
-    typedef     Eigen::Matrix<unsigned, 3, 1>      Vector3u;
-    i = 0;
     for (auto& tri : triangles)
     {
         unsigned v0,v1,v2;
         std::tie(v0,v1,v2) = tri;
-        indices.col(i) = Vector3u { v0, v1, v2 };
-        auto n = Eigen::Hyperplane<float,3>::Through(positions.col(v0), positions.col(v1), positions.col(v2)).normal();
-        normals.col(v0) += n;
-        normals.col(v1) += n;
-        normals.col(v2) += n;
-        ++i;
+        indices.push_back(v0);
+        indices.push_back(v1);
+        indices.push_back(v2);
     }
 
-    shader_.bind();
-    shader_.uploadIndices(indices);
-    shader_.uploadAttrib("position", positions);
-    shader_.uploadAttrib("normal",   normals);
+    shader_->set_buffer("indices", ng::VariableType::UInt32, { indices.size() }, indices.data());
+    shader_->set_buffer("position", ng::VariableType::Float32, { points.size(), 3 }, positions.data());
 }
 
 void
@@ -82,25 +77,23 @@ init_window(ng::Window* window)
 
 void
 TriangleModel::
-draw(const ng::Matrix4f& mvp,
-     const ng::Matrix4f& model,
-     const ng::Matrix4f& view,
-     const ng::Matrix4f& projection) const
+draw(const ng::Matrix4f& mvp) const
 {
     if (visible())
     {
-        shader_.bind();
         if (wireframe_)
         {
             glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-            shader_.setUniform("wireframe", 1.f);
+            shader_->set_uniform("wireframe", 1.f);
         } else
-            shader_.setUniform("wireframe", 0.f);
+            shader_->set_uniform("wireframe", 0.f);
 
-        shader_.setUniform("modelViewProj", mvp);
-        shader_.setUniform("color", color());
+        shader_->set_uniform("modelViewProj", mvp);
+        shader_->set_uniform("color", color());
 
-        shader_.drawIndexed(GL_TRIANGLES, 0, n_);
+        shader_->begin();
+        shader_->draw_array(ng::Shader::PrimitiveType::Triangle, 0, n_, true);
+        shader_->end();
 
         if (wireframe_)
             glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);

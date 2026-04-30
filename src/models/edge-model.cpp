@@ -6,20 +6,12 @@ extern unsigned int  edge_vrt_len;
 extern unsigned char edge_frg[];
 extern unsigned int  edge_frg_len;
 
-// TODO: currently doesn't use line_width_
-
 EdgeModel::
 EdgeModel(const std::string&      name,
           const Points&           points,
-          const Edges&            edges,
-          float                   line_width):
-    Model(name, ng::Color(0.f, 1.f, 1.f, 1.f)), line_width_(line_width)
+          const Edges&            edges):
+    Model(name, ng::Color(0.f, 1.f, 1.f, 1.f))
 {
-    //auto slider = new ng::Slider(window_);
-    //slider->setValue(line_width_/max_line_width_);
-    //slider->setCallback([this](float ls) { line_width_ = max_line_width_*ls; });
-
-
     ng::Vector3f min = points[0], max = points[0];
     for (auto& p : points)
     {
@@ -34,45 +26,46 @@ EdgeModel(const std::string&      name,
 
     bbox_ = BBox { min, max };
 
-    shader_.init(
-        name,       // an identifying name
+    shader_ = new ng::Shader(
+        nullptr,
+        name,
         std::string(edge_vrt, edge_vrt + edge_vrt_len),
         std::string(edge_frg, edge_frg + edge_frg_len)
     );
 
-    n_ = edges.size();
-    ng::MatrixXu indices(2, edges.size());
-    ng::MatrixXf positions(3, points.size());
-    int i = 0;
+    n_ = edges.size() * 2;
+    std::vector<uint32_t> indices;
+    indices.reserve(n_);
+    std::vector<float> positions;
+    positions.reserve(points.size() * 3);
     for (auto& p : points)
-        positions.col(i++) = ng::to_eigen(p);
-
-    i = 0;
-    for (auto& edge : edges)
     {
-        indices(0,i) = std::get<0>(edge);
-        indices(1,i) = std::get<1>(edge);
-        ++i;
+        positions.push_back(p.x());
+        positions.push_back(p.y());
+        positions.push_back(p.z());
     }
 
-    shader_.bind();
-    shader_.uploadIndices(indices);
-    shader_.uploadAttrib("position", positions);
+    for (auto& edge : edges)
+    {
+        indices.push_back(std::get<0>(edge));
+        indices.push_back(std::get<1>(edge));
+    }
+
+    shader_->set_buffer("indices", ng::VariableType::UInt32, { indices.size() }, indices.data());
+    shader_->set_buffer("position", ng::VariableType::Float32, { points.size(), 3 }, positions.data());
 }
 
 void
 EdgeModel::
-draw(const ng::Matrix4f& mvp,
-     const ng::Matrix4f& model,
-     const ng::Matrix4f& view,
-     const ng::Matrix4f& projection) const
+draw(const ng::Matrix4f& mvp) const
 {
     if (visible())
     {
-        shader_.bind();
-        shader_.setUniform("modelViewProj", mvp);
-        shader_.setUniform("color", color());
-        shader_.drawIndexed(GL_LINES, 0, n_);
+        shader_->set_uniform("modelViewProj", mvp);
+        shader_->set_uniform("color", color());
+        shader_->begin();
+        shader_->draw_array(ng::Shader::PrimitiveType::Line, 0, n_, true);
+        shader_->end();
     }
 }
 

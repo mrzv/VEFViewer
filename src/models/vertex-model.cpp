@@ -31,26 +31,24 @@ VertexModel(const std::string&      name,
 
     bbox_ = BBox { min, max };
 
-    shader_.init(
-        name,       // an identifying name
+    shader_ = new ng::Shader(
+        nullptr,
+        name,
         std::string(vertex_vrt, vertex_vrt + vertex_vrt_len),
         std::string(vertex_frg, vertex_frg + vertex_frg_len)
     );
 
     n_ = points.size();
-    ng::MatrixXu indices(n_, 1);
-    ng::MatrixXf positions(3, n_);
-    int i = 0;
+    std::vector<float> positions;
+    positions.reserve(points.size() * 3);
     for (auto& p : points)
     {
-        positions.col(i) = ng::to_eigen(p);
-        indices(i,0) = i;
-        ++i;
+        positions.push_back(p.x());
+        positions.push_back(p.y());
+        positions.push_back(p.z());
     }
 
-    shader_.bind();
-    shader_.uploadIndices(indices);
-    shader_.uploadAttrib("position", positions);
+    shader_->set_buffer("position", ng::VariableType::Float32, { points.size(), 3 }, positions.data());
 }
 
 void
@@ -75,18 +73,16 @@ init_window(ng::Window* window)
 
 void
 VertexModel::
-draw(const ng::Matrix4f& mvp,
-     const ng::Matrix4f& model,
-     const ng::Matrix4f& view,
-     const ng::Matrix4f& projection) const
+draw(const ng::Matrix4f& mvp) const
 {
     if (visible())
     {
-        shader_.bind();
-        shader_.setUniform("modelViewProj", mvp);
-        shader_.setUniform("point_size", point_size_);
-        shader_.setUniform("color", color());
-        shader_.drawIndexed(GL_POINTS, 0, n_);
+        shader_->set_uniform("modelViewProj", mvp);
+        shader_->set_uniform("point_size", point_size_);
+        shader_->set_uniform("color", color());
+        shader_->begin();
+        shader_->draw_array(ng::Shader::PrimitiveType::Point, 0, n_);
+        shader_->end();
     }
 }
 

@@ -59,10 +59,7 @@ init_window(ng::Window* window)
 
 void
 Stack::
-draw(const ng::Matrix4f& mvp,
-     const ng::Matrix4f& model,
-     const ng::Matrix4f& view,
-     const ng::Matrix4f& projection) const
+draw(const ng::Matrix4f& mvp) const
 {
-    models_[i_]->draw(mvp, model, view, projection);
+    models_[i_]->draw(mvp);
 }

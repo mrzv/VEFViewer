@@ -7,6 +7,7 @@
 #include <nanogui/button.h>
 #include <nanogui/textbox.h>
 #include <nanogui/slider.h>
+#include <nanogui/opengl.h>
 
 #if defined(WIN32)
 #include <windows.h>
@@ -271,7 +272,7 @@ class VEFViewer: public ng::Screen
             ng::Matrix4f mvp          = projection * view * model;
 
             for (auto& m : models_)
-                m->draw(mvp, model, view, projection);
+                m->draw(mvp);
         }
 
         void            savePPM()

@@ -3,6 +3,9 @@
 
 #include <nanogui/nanogui.h>
 #include <nanogui/glutil.h>
+#include <nanogui/opengl.h>
+#include <algorithm>
+#include <cmath>
 
 namespace   ng = nanogui;
 
@@ -26,10 +29,14 @@ struct Controls: public ng::Arcball
                            speed /= dt;
                     if (speed > 500 || modifiers == GLFW_MOD_CONTROL)
                     {
-                        spin_axis_ = ng::from_eigen(Arcball::mIncr.vec().normalized());
-                        spin_angle_ = 2*std::acos(Arcball::mIncr.w());
-                        spin_time_ = glfwGetTime();
-                        spinning_ = true;
+                        auto spin_axis = Arcball::mIncr.vec();
+                        if (spin_axis.squaredNorm() > 1e-12f)
+                        {
+                            spin_axis_ = spin_axis.normalized();
+                            spin_angle_ = 2*std::acos(std::clamp(Arcball::mIncr.w(), -1.f, 1.f));
+                            spin_time_ = glfwGetTime();
+                            spinning_ = true;
+                        }
                     }
                 }
             }
@@ -42,7 +49,7 @@ struct Controls: public ng::Arcball
                 start_time_ = glfwGetTime();
                 start_ = p;
                 if (spinning_)
-                    mQuat = (Eigen::AngleAxisf(spin_angle_ * (glfwGetTime() - spin_time_), ng::to_eigen(spin_axis_)) * mQuat).normalized();
+                    mQuat = (Eigen::AngleAxisf(spin_angle_ * (glfwGetTime() - spin_time_), spin_axis_) * mQuat).normalized();
                 spinning_  = false;
 
                 Arcball::button(p, down);
@@ -116,7 +123,7 @@ struct Controls: public ng::Arcball
     {
         if (spinning_)
         {
-            auto rotation = (Eigen::AngleAxisf(spin_angle_ * (glfwGetTime() - spin_time_), ng::to_eigen(spin_axis_)) * mQuat).normalized().toRotationMatrix();
+            auto rotation = (Eigen::AngleAxisf(spin_angle_ * (glfwGetTime() - spin_time_), spin_axis_) * mQuat).normalized().toRotationMatrix();
             ng::Matrix4f m(1.f);
             for (int col = 0; col < 3; ++col)
                 for (int row = 0; row < 3; ++row)
@@ -133,7 +140,7 @@ struct Controls: public ng::Arcball
     float                   scale_ = 0.;
     float                   scale_factor_ = .1;
     float                   spin_angle_;
-    ng::Vector3f            spin_axis_;
+    Eigen::Vector3f          spin_axis_;
     bool                    spinning_ = false;
     double                  start_time_, spin_time_;
 };
