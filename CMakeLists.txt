@@ -16,10 +16,11 @@ set                     (NANOGUI_BUILD_SHARED   OFF CACHE BOOL " " FORCE)
 set                     (NANOGUI_INSTALL        OFF CACHE BOOL " " FORCE)
 add_subdirectory        (${NANOGUI_DIR})
 
+find_package (Eigen3 REQUIRED NO_MODULE)
+
 set                     (NANOGUI_LIBRARY nanogui)
 include_directories     (${CMAKE_SOURCE_DIR}/include
                          ${NANOGUI_DIR}/include
-                         SYSTEM ${NANOGUI_DIR}/ext/eigen
                          SYSTEM ${NANOGUI_DIR}/ext/glfw/include
                          ${NANOGUI_DIR}/ext/nanovg/src)
 
@@ -72,4 +73,4 @@ add_executable          (VEFViewer      VEFViewer.cpp  ${shaders} src/parse_stl.
                                         src/models/triangle-model.cpp
                                         src/models/sphere-model.cpp
                                         src/models/stack.cpp)
-target_link_libraries   (VEFViewer      format ${NANOGUI_LIBRARY} ${extra_libs} ${ZLIB_LIBRARIES} ${HDF5_C_LIBRARIES})
+target_link_libraries   (VEFViewer      format ${NANOGUI_LIBRARY} ${extra_libs} ${ZLIB_LIBRARIES} ${HDF5_C_LIBRARIES} Eigen3::Eigen)
