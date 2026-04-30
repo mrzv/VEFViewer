@@ -9,19 +9,10 @@
 # All rights reserved. Use of this source code is governed by a
 # BSD-style license that can be found in the LICENSE.txt file.
 
-import nanogui
+import nanogui as ng
 import math
 import time
-import gc
 import numpy as np
-
-from nanogui import Color, ColorPicker, Screen, Window, GroupLayout, \
-                    BoxLayout, ToolButton, Label, Button, Widget, \
-                    Popup, PopupButton, CheckBox, MessageDialog, \
-                    VScrollPanel, ImagePanel, ImageView, ComboBox, \
-                    ProgressBar, Slider, TextBox, ColorWheel, Graph, \
-                    GridLayout, Alignment, Orientation, TabWidget, \
-                    IntBox, RenderPass, Shader, Texture, Matrix4f
 
 from nanogui import glfw, icons
 
@@ -29,102 +20,102 @@ from nanogui import glfw, icons
 counter = 1
 
 
-class TestApp(Screen):
+class TestApp(ng.Screen):
     def __init__(self):
         super(TestApp, self).__init__((1024, 768), "NanoGUI Test")
         self.shader = None
 
-        window = Window(self, "Button demo")
+        window = ng.Window(self, "Button demo")
         window.set_position((15, 15))
-        window.set_layout(GroupLayout())
+        window.set_layout(ng.GroupLayout())
 
-        Label(window, "Push buttons", "sans-bold")
-        b = Button(window, "Plain button")
+        ng.Label(window, "Push buttons", "sans-bold")
+        b = ng.Button(window, "Plain button")
 
         def cb():
             print("pushed!")
         b.set_callback(cb)
 
-        b = Button(window, "Styled", icons.FA_ROCKET)
-        b.set_background_color(Color(0, 0, 1.0, 0.1))
+        b = ng.Button(window, "Styled", icons.FA_ROCKET)
+        b.set_background_color(ng.Color(0, 0, 1.0, 0.1))
         b.set_callback(cb)
 
-        Label(window, "Toggle buttons", "sans-bold")
-        b = Button(window, "Toggle me")
-        b.set_flags(Button.Flags.ToggleButton)
+        ng.Label(window, "Toggle buttons", "sans-bold")
+        b = ng.Button(window, "Toggle me")
+        b.set_flags(ng.Button.Flags.ToggleButton)
 
         def change_cb(state):
             print("Toggle button state: %s" % str(state))
         b.set_change_callback(change_cb)
 
-        Label(window, "Radio buttons", "sans-bold")
-        b = Button(window, "Radio button 1")
-        b.set_flags(Button.Flags.RadioButton)
-        b = Button(window, "Radio button 2")
-        b.set_flags(Button.Flags.RadioButton)
+        ng.Label(window, "Radio buttons", "sans-bold")
+        b = ng.Button(window, "Radio button 1")
+        b.set_flags(ng.Button.Flags.RadioButton)
+        b = ng.Button(window, "Radio button 2")
+        b.set_flags(ng.Button.Flags.RadioButton)
 
-        Label(window, "A tool palette", "sans-bold")
-        tools = Widget(window)
-        tools.set_layout(BoxLayout(Orientation.Horizontal,
-                                  Alignment.Middle, 0, 6))
+        ng.Label(window, "A tool palette", "sans-bold")
+        tools = ng.Widget(window)
+        tools.set_layout(ng.BoxLayout(ng.Orientation.Horizontal,
+                                      ng.Alignment.Middle, 0, 6))
 
-        ToolButton(tools, icons.FA_CLOUD)
-        ToolButton(tools, icons.FA_FAST_FORWARD)
-        ToolButton(tools, icons.FA_COMPASS)
-        ToolButton(tools, icons.FA_UTENSILS)
+        ng.ToolButton(tools, icons.FA_CLOUD)
+        ng.ToolButton(tools, icons.FA_FAST_FORWARD)
+        ng.ToolButton(tools, icons.FA_COMPASS)
+        ng.ToolButton(tools, icons.FA_UTENSILS)
 
-        Label(window, "Popup buttons", "sans-bold")
-        popup_btn = PopupButton(window, "Popup", icons.FA_FLASK)
+        ng.Label(window, "Popup buttons", "sans-bold")
+        popup_btn = ng.PopupButton(window, "Popup", icons.FA_FLASK)
         popup = popup_btn.popup()
-        popup.set_layout(GroupLayout())
-        Label(popup, "Arbitrary widgets can be placed here")
-        CheckBox(popup, "A check box")
+        popup.set_layout(ng.GroupLayout())
+        ng.Label(popup, "Arbitrary widgets can be placed here")
+        ng.CheckBox(popup, "A check box")
         # popup right
-        popup_btn = PopupButton(popup, "Recursive popup", icons.FA_CHART_PIE)
+        popup_btn = ng.PopupButton(popup, "Recursive popup", icons.FA_CHART_PIE)
         popup_right = popup_btn.popup()
-        popup_right.set_layout(GroupLayout())
-        CheckBox(popup_right, "Another check box")
+        popup_right.set_layout(ng.GroupLayout())
+        ng.CheckBox(popup_right, "Another check box")
         # popup left
-        popup_btn = PopupButton(popup, "Recursive popup", icons.FA_DNA)
-        popup_btn.set_side(Popup.Side.Left)
+        popup_btn = ng.PopupButton(popup, "Recursive popup", icons.FA_DNA)
+        popup_btn.set_side(ng.Popup.Side.Left)
         popup_left = popup_btn.popup()
-        popup_left.set_layout(GroupLayout())
-        CheckBox(popup_left, "Another check box")
+        popup_left.set_layout(ng.GroupLayout())
+        ng.CheckBox(popup_left, "Another check box")
 
-        window = Window(self, "Basic widgets")
+        window = ng.Window(self, "Basic widgets")
         window.set_position((200, 15))
-        window.set_layout(GroupLayout())
+        window.set_layout(ng.GroupLayout())
 
-        Label(window, "Message dialog", "sans-bold")
-        tools = Widget(window)
-        tools.set_layout(BoxLayout(Orientation.Horizontal,
-                                  Alignment.Middle, 0, 6))
+        ng.Label(window, "Message dialog", "sans-bold")
+        tools = ng.Widget(window)
+        tools.set_layout(ng.BoxLayout(ng.Orientation.Horizontal,
+                                      ng.Alignment.Middle, 0, 6))
 
         def cb2(result):
             print("Dialog result: %i" % result)
 
-        b = Button(tools, "Info")
+        b = ng.Button(tools, "Info")
 
         def cb():
-            dlg = MessageDialog(self, MessageDialog.Type.Information, "Title",
+            dlg = ng.MessageDialog(self, ng.MessageDialog.Type.Information, "Title",
                                 "This is an information message")
             dlg.set_callback(cb2)
         b.set_callback(cb)
 
-        b = Button(tools, "Warn")
+        b = ng.Button(tools, "Warn")
 
         def cb():
-            dlg = MessageDialog(self, MessageDialog.Type.Warning, "Title",
-                                "This is a warning message")
+            dlg = ng.MessageDialog(self, ng.MessageDialog.Type.Warning, "Title",
+                                  "This is a warning message")
             dlg.set_callback(cb2)
         b.set_callback(cb)
 
-        b = Button(tools, "Ask")
+        b = ng.Button(tools, "Ask")
 
         def cb():
-            dlg = MessageDialog(self, MessageDialog.Type.Warning, "Title",
-                                "This is a question message", "Yes", "No",
-                                True)
+            dlg = ng.MessageDialog(self, ng.MessageDialog.Type.Question, "Title",
+                                   "This is a question message", "Yes", "No",
+                                   True)
             dlg.set_callback(cb2)
         b.set_callback(cb)
 
@@ -132,93 +123,92 @@ class TestApp(Screen):
         import sys
         os.chdir(sys.path[0])
         try:
-            icons_data = nanogui.load_image_directory(self.nvg_context(), "icons")
+            icons_data = ng.load_image_directory(self.nvg_context(), "icons")
         except:
             try:
-                icons_data = nanogui.load_image_directory(self.nvg_context(), "../icons")
+                icons_data = ng.load_image_directory(self.nvg_context(), "../icons")
             except:
-                icons_data = nanogui.load_image_directory(self.nvg_context(), "../resources/icons")
+                icons_data = ng.load_image_directory(self.nvg_context(), "../resources/icons")
 
-
-        Label(window, "Image panel & scroll panel", "sans-bold")
-        image_panel_btn = PopupButton(window, "Image Panel")
+        ng.Label(window, "Image panel & scroll panel", "sans-bold")
+        image_panel_btn = ng.PopupButton(window, "Image Panel")
         image_panel_btn.set_icon(icons.FA_IMAGES)
         popup = image_panel_btn.popup()
-        vscroll = VScrollPanel(popup)
-        img_panel = ImagePanel(vscroll)
+        vscroll = ng.VScrollPanel(popup)
+        img_panel = ng.ImagePanel(vscroll)
         img_panel.set_images(icons_data)
         popup.set_fixed_size((245, 150))
 
-        img_window = Window(self, "Selected image")
+        img_window = ng.Window(self, "Selected image")
         img_window.set_position((710, 15))
-        img_window.set_layout(GroupLayout())
+        img_window.set_layout(ng.GroupLayout())
 
-        img_view = ImageView(img_window)
-        img_view.set_image(Texture(icons_data[0][1] + ".png",
-                                   Texture.InterpolationMode.Trilinear,
-                                   Texture.InterpolationMode.Nearest))
+        img_view = ng.ImageView(img_window)
+        img_view.set_image(ng.Texture(icons_data[0][1] + ".png",
+                                      ng.Texture.InterpolationMode.Trilinear,
+                                      ng.Texture.InterpolationMode.Nearest))
         img_view.center()
 
         def cb(i):
             print("Selected item %i" % i)
-            img_view.set_image(Texture(icons_data[i][1] + ".png",
-                                       Texture.InterpolationMode.Trilinear,
-                                       Texture.InterpolationMode.Nearest))
+            img_view.set_image(ng.Texture(icons_data[i][1] + ".png",
+                                          ng.Texture.InterpolationMode.Trilinear,
+                                          ng.Texture.InterpolationMode.Nearest))
         img_panel.set_callback(cb)
 
-        Label(window, "File dialog", "sans-bold")
-        tools = Widget(window)
-        tools.set_layout(BoxLayout(Orientation.Horizontal,
-                                  Alignment.Middle, 0, 6))
-        b = Button(tools, "Open")
-        valid = [("png", "Portable Network Graphics"), ("txt", "Text file")]
+        ng.Label(window, "File dialog", "sans-bold")
+        tools = ng.Widget(window)
+        tools.set_layout(ng.BoxLayout(ng.Orientation.Horizontal,
+                                      ng.Alignment.Middle, 0, 6))
+        b = ng.Button(tools, "Open")
+        filters = [("png", "Portable Network Graphics"), ("txt", "Text file")]
 
         def cb():
-            result = nanogui.file_dialog(valid, False)
+            result = ng.file_dialog(self, ng.FileDialogType.Open, filters)
             print("File dialog result = %s" % result)
 
         b.set_callback(cb)
-        b = Button(tools, "Save")
+        b = ng.Button(tools, "Save")
 
         def cb():
-            result = nanogui.file_dialog(valid, True)
+            result = ng.file_dialog(self, ng.FileDialogType.Save, filters)
             print("File dialog result = %s" % result)
 
         b.set_callback(cb)
 
-        Label(window, "Combo box", "sans-bold")
-        ComboBox(window, ["Combo box item 1", "Combo box item 2",
+        ng.Label(window, "Combo box", "sans-bold")
+        ng.ComboBox(window, ["Combo box item 1", "Combo box item 2",
                           "Combo box item 3"])
-        Label(window, "Check box", "sans-bold")
+        ng.Label(window, "Check box", "sans-bold")
 
         def cb(state):
             print("Check box 1 state: %s" % state)
-        chb = CheckBox(window, "Flag 1", cb)
+        chb = ng.CheckBox(window, "Flag 1", cb)
         chb.set_checked(True)
 
         def cb(state):
             print("Check box 2 state: %s" % state)
-        CheckBox(window, "Flag 2", cb)
+        ng.CheckBox(window, "Flag 2", cb)
 
-        Label(window, "Progress bar", "sans-bold")
-        self.progress = ProgressBar(window)
+        ng.Label(window, "Progress bar", "sans-bold")
+        self.progress = ng.ProgressBar(window)
 
-        Label(window, "Slider and text box", "sans-bold")
+        ng.Label(window, "Slider and text box", "sans-bold")
 
-        panel = Widget(window)
-        panel.set_layout(BoxLayout(Orientation.Horizontal,
-                                  Alignment.Middle, 0, 20))
+        panel = ng.Widget(window)
+        panel.set_layout(ng.BoxLayout(ng.Orientation.Horizontal,
+                                      ng.Alignment.Middle, 0, 20))
 
-        slider = Slider(panel)
+        slider = ng.Slider(panel)
         slider.set_value(0.5)
         slider.set_fixed_width(80)
 
-        text_box = TextBox(panel)
+        text_box = ng.TextBox(panel)
         text_box.set_fixed_size((60, 25))
         text_box.set_value("50")
         text_box.set_units("%")
         text_box.set_font_size(20)
-        text_box.set_alignment(TextBox.Alignment.Right)
+        text_box.set_alignment(ng.TextBox.Alignment.Right)
 
         def cb(value):
             text_box.set_value("%i" % int(value * 100))
@@ -228,24 +218,24 @@ class TestApp(Screen):
             print("Final slider value: %i" % int(value * 100))
         slider.set_final_callback(cb)
 
-        window = Window(self, "Misc. widgets")
+        window = ng.Window(self, "Misc. widgets")
         window.set_position((425, 15))
-        window.set_layout(GroupLayout())
+        window.set_layout(ng.GroupLayout())
 
-        tab_widget = TabWidget(window)
-        layer = Widget(tab_widget)
-        layer.set_layout(GroupLayout())
+        tab_widget = ng.TabWidget(window)
+        layer = ng.Widget(tab_widget)
+        layer.set_layout(ng.GroupLayout())
         tab_widget.append_tab("Color Wheel", layer)
 
-        Label(layer, "Color wheel widget", "sans-bold")
-        ColorWheel(layer)
+        ng.Label(layer, "Color wheel widget", "sans-bold")
+        ng.ColorWheel(layer)
 
-        layer = Widget(tab_widget)
-        layer.set_layout(GroupLayout())
+        layer = ng.Widget(tab_widget)
+        layer.set_layout(ng.GroupLayout())
         tab_widget.append_tab("Function Graph", layer)
-        Label(layer, "Function graph widget", "sans-bold")
+        ng.Label(layer, "Function graph widget", "sans-bold")
 
-        graph = Graph(layer, "Some function")
+        graph = ng.Graph(layer, "Some function")
         graph.set_header("E = 2.35e-3")
         graph.set_footer("Iteration 89")
         values = [0.5 * (0.5 * math.sin(i / 10.0) +
@@ -254,19 +244,19 @@ class TestApp(Screen):
         graph.set_values(values)
 
         # Dummy tab used to represent the last tab button.
-        plus_id = tab_widget.append_tab("+", Widget(tab_widget))
+        plus_id = tab_widget.append_tab("+", ng.Widget(tab_widget))
 
         def tab_cb(index):
             if index == plus_id:
                 global counter
                 # When the "+" tab has been clicked, simply add a new tab.
                 tab_name  = "Dynamic {0}".format(counter)
-                layer_dyn = Widget(tab_widget)
-                layer_dyn.set_layout(GroupLayout())
+                layer_dyn = ng.Widget(tab_widget)
+                layer_dyn.set_layout(ng.GroupLayout())
                 new_id = tab_widget.insert_tab(tab_widget.tab_count() - 1,
                                                tab_name, layer_dyn)
-                Label(layer_dyn, "Function graph widget", "sans-bold")
-                graph_dyn = Graph(layer_dyn, "Dynamic function")
+                ng.Label(layer_dyn, "Function graph widget", "sans-bold")
+                graph_dyn = ng.Graph(layer_dyn, "Dynamic function")
 
                 graph_dyn.set_header("E = 2.35e-3")
                 graph_dyn.set_footer("Iteration {0}".format(index*counter))
@@ -281,17 +271,17 @@ class TestApp(Screen):
 
         tab_widget.set_callback(tab_cb)
 
-        window = Window(self, "Grid of small widgets")
+        window = ng.Window(self, "Grid of small widgets")
         window.set_position((425, 300))
-        layout = GridLayout(Orientation.Horizontal, 2,
-                            Alignment.Middle, 15, 5)
+        layout = ng.GridLayout(ng.Orientation.Horizontal, 2,
+                               ng.Alignment.Middle, 15, 5)
         layout.set_col_alignment(
-            [Alignment.Maximum, Alignment.Fill])
+            [ng.Alignment.Maximum, ng.Alignment.Fill])
         layout.set_spacing(0, 10)
         window.set_layout(layout)
 
-        Label(window, "Floating point :", "sans-bold")
-        float_box = TextBox(window)
+        ng.Label(window, "Floating point :", "sans-bold")
+        float_box = ng.TextBox(window)
         float_box.set_editable(True)
         float_box.set_fixed_size((100, 20))
         float_box.set_value("50")
@@ -300,8 +290,8 @@ class TestApp(Screen):
         float_box.set_font_size(16)
         float_box.set_format("[-]?[0-9]*\\.?[0-9]+")
 
-        Label(window, "Positive integer :", "sans-bold")
-        int_box = IntBox(window)
+        ng.Label(window, "Positive integer :", "sans-bold")
+        int_box = ng.IntBox(window)
         int_box.set_editable(True)
         int_box.set_fixed_size((100, 20))
         int_box.set_value(50)
@@ -313,19 +303,19 @@ class TestApp(Screen):
         int_box.set_min_value(1)
         int_box.set_value_increment(2)
 
-        Label(window, "Checkbox :", "sans-bold")
+        ng.Label(window, "Checkbox :", "sans-bold")
 
-        cb = CheckBox(window, "Check me")
+        cb = ng.CheckBox(window, "Check me")
         cb.set_font_size(16)
         cb.set_checked(True)
 
-        Label(window, "Combo box :", "sans-bold")
-        cobo = ComboBox(window, ["Item 1", "Item 2", "Item 3"])
+        ng.Label(window, "Combo box :", "sans-bold")
+        cobo = ng.ComboBox(window, ["Item 1", "Item 2", "Item 3"])
         cobo.set_font_size(16)
         cobo.set_fixed_size((100, 20))
 
-        Label(window, "Color picker :", "sans-bold")
-        cp = ColorPicker(window, Color(255, 120, 0, 255))
+        ng.Label(window, "Color picker :", "sans-bold")
+        cp = ng.ColorPicker(window, ng.Color(255, 120, 0, 255))
         cp.set_fixed_size((100, 20))
 
         def cp_final_cb(color):
@@ -340,28 +330,28 @@ class TestApp(Screen):
 
         # setup a fast callback for the color picker widget on a new window
         # for demonstrative purposes
-        window = Window(self, "Color Picker Fast Callback")
+        window = ng.Window(self, "Color Picker Fast Callback")
         window.set_position((425, 300))
-        layout = GridLayout(Orientation.Horizontal, 2,
-                            Alignment.Middle, 15, 5)
+        layout = ng.GridLayout(ng.Orientation.Horizontal, 2,
+                               ng.Alignment.Middle, 15, 5)
         layout.set_col_alignment(
-            [Alignment.Maximum, Alignment.Fill])
+            [ng.Alignment.Maximum, ng.Alignment.Fill])
         layout.set_spacing(0, 10)
         window.set_layout(layout)
         window.set_position((425, 500))
-        Label(window, "Combined: ")
-        b = Button(window, "ColorWheel", icons.FA_INFINITY)
-        Label(window, "Red: ")
-        red_int_box = IntBox(window)
+        ng.Label(window, "Combined: ")
+        b = ng.Button(window, "ColorWheel", icons.FA_INFINITY)
+        ng.Label(window, "Red: ")
+        red_int_box = ng.IntBox(window)
         red_int_box.set_editable(False)
-        Label(window, "Green: ")
-        green_int_box = IntBox(window)
+        ng.Label(window, "Green: ")
+        green_int_box = ng.IntBox(window)
         green_int_box.set_editable(False)
-        Label(window, "Blue: ")
-        blue_int_box = IntBox(window)
+        ng.Label(window, "Blue: ")
+        blue_int_box = ng.IntBox(window)
         blue_int_box.set_editable(False)
-        Label(window, "Alpha: ")
-        alpha_int_box = IntBox(window)
+        ng.Label(window, "Alpha: ")
+        alpha_int_box = ng.IntBox(window)
 
         def cp_fast_cb(color):
             b.set_background_color(color)
@@ -379,10 +369,10 @@ class TestApp(Screen):
 
         self.perform_layout()
 
-        self.render_pass = RenderPass([self])
-        self.render_pass.set_clear_color(0, Color(0.3, 0.3, 0.32, 1.0))
+        self.render_pass = ng.RenderPass([self])
+        self.render_pass.set_clear_color(0, ng.Color(0.3, 0.3, 0.32, 1.0))
 
-        if nanogui.api == 'opengl':
+        if ng.api == 'opengl':
             vertex_shader = """
             #version 330
             uniform mat4 mvp;
@@ -398,7 +388,7 @@ class TestApp(Screen):
             void main() {
                 color = vec4(vec3(intensity), 1.0);
             }"""
-        elif nanogui.api == 'gles2' or nanogui.api == 'gles3':
+        elif ng.api == 'gles2' or ng.api == 'gles3':
             vertex_shader = """
             precision highp float;
             uniform mat4 mvp;
@@ -413,7 +403,7 @@ class TestApp(Screen):
             void main() {
                 gl_FragColor = vec4(vec3(intensity), 1.0);
             }"""
-        elif nanogui.api == 'metal':
+        elif ng.api == 'metal':
             vertex_shader = """
             using namespace metal;
             struct VertexOut {
@@ -434,7 +424,7 @@ class TestApp(Screen):
                 return float4(intensity);
             }"""
 
-        self.shader = Shader(
+        self.shader = ng.Shader(
             self.render_pass,
             # An identifying name
             "A simple shader",
@@ -463,11 +453,14 @@ class TestApp(Screen):
         self.render_pass.resize(self.framebuffer_size())
         s = self.size()
         with self.render_pass:
-            mvp = Matrix4f.scale([s[1] / float(s[0]) * 0.25, 0.25, 0.25]) @ \
-                  Matrix4f.rotate([0, 0, 1], glfw.getTime())
-            self.shader.set_buffer("mvp", np.float32(mvp).T)
+            mvp = ng.Matrix4f.scale([s[1] / float(s[0]) * 0.25, 0.25, 0.25]) @ \
+                  ng.Matrix4f.rotate([0, 0, 1], glfw.GetTime())
+            self.shader.set_buffer("mvp", mvp.T)
             with self.shader:
-                self.shader.draw_array(Shader.PrimitiveType.Triangle, 0, 6, True)
+                self.shader.draw_array(ng.Shader.PrimitiveType.Triangle, 0, 6, True)
+
+        if self.frame_index() % 60 == 59:
+            self.set_caption("NanoGUI test (%.2f FPS)" % (1 / self.frame_time()))
 
 
     def keyboard_event(self, key, scancode, action, modifiers):
@@ -479,12 +472,12 @@ class TestApp(Screen):
             return True
         return False
 
-if __name__ == "__main__":
-    nanogui.init()
+def main():
+    ng.init()
     test = TestApp()
-    test.draw_all()
     test.set_visible(True)
-    nanogui.mainloop(refresh=1 / 60.0 * 1000)
-    del test
-    gc.collect()
-    nanogui.shutdown()
+    ng.run()
+    ng.shutdown()
+
+if __name__ == "__main__":
+    main()

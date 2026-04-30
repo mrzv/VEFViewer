@@ -15,7 +15,7 @@
 
 NAMESPACE_BEGIN(nanogui)
 
-Label::Label(Widget *parent, const std::string &caption, const std::string &font, int font_size)
+Label::Label(Widget *parent, std::string_view caption, std::string_view font, int font_size)
     : Widget(parent), m_caption(caption), m_font(font) {
     if (m_theme) {
         m_font_size = m_theme->m_standard_font_size;
@@ -27,12 +27,12 @@ Label::Label(Widget *parent, const std::string &caption, const std::string &font
 void Label::set_theme(Theme *theme) {
     Widget::set_theme(theme);
     if (m_theme) {
-        m_font_size = m_theme->m_standard_font_size;
+        set_font_size(m_theme->m_standard_font_size);
         m_color = m_theme->m_text_color;
     }
 }
 
-Vector2i Label::preferred_size(NVGcontext *ctx) const {
+Vector2i Label::preferred_size_impl(NVGcontext *ctx) const {
     if (m_caption == "")
         return Vector2i(0);
     nvgFontFace(ctx, m_font.c_str());

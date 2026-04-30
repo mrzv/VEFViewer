@@ -42,7 +42,7 @@ git module opts:
 
 git module nanogui:
     url: gh:mitsuba-renderer/nanogui
-    rev: ef1f25834b7dbc49a637cec9c9aaa21adf468f9a
+    rev: ca438c315df9996174f50052909cb7f1375cb798
 
 git module nano-obj:
     url: gh:Dormin/nano-obj

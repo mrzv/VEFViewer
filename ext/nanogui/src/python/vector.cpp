@@ -1,7 +1,10 @@
 #ifdef NANOGUI_PYTHON
 
 #include "python.h"
-#include <pybind11/operators.h>
+#include <nanobind/operators.h>
+#include <nanobind/ndarray.h>
+#include <nanobind/stl/array.h>
+#include <nanobind/stl/pair.h>
 
 #if defined(__clang__)
 #  pragma clang diagnostic push
@@ -9,121 +12,158 @@
 #  pragma clang diagnostic ignored "-Wunused-lambda-capture"
 #endif
 
-template <typename Array>
-auto register_vector_type(py::module &m, const char *name) {
-    constexpr size_t Size = Array::Size;
-    using Value = typename Array::Value;
+template <typename Vector>
+auto register_vector_type(nb::module_ &m, const char *name) {
+    constexpr size_t Size = Vector::Size;
+    using Value = typename Vector::Value;
 
-    auto array = py::class_<Array>(m, name, py::buffer_protocol());
+    auto type = nb::class_<Vector>(m, name);
 
-    array.def(py::init<Value>())
-         .def(py::init<const Array &>())
-         .def(py::init([Size](const std::array<Value, Size> &arr) {
-            Array a;
-            for (size_t i = 0; i < Size; ++i)
-                a[i] = arr[i];
-            return a;
-         }))
-         .def(py::self == py::self)
-         .def(py::self != py::self)
-         .def(py::self + py::self)
-         .def(py::self - py::self)
-         .def(py::self * py::self)
-         .def(Value() + py::self)
-         .def(Value() - py::self)
-         .def(Value() * py::self)
-         .def(Value() / py::self)
-         .def(py::self / py::self)
-         .def(py::self += py::self)
-         .def(py::self -= py::self)
-         .def(py::self *= py::self)
-         .def(py::self /= py::self)
-         .def("__getitem__", [Size](const Array &a, size_t index) -> Value {
-             if (index >= Size)
-                 throw py::index_error();
-             return a[index];
+    type.def(nb::init<Value>())
+        .def(nb::init<const Vector &>())
+        .def("__init__", [](Vector *v, const nb::sequence &arr) {
+           new (v) Vector(0);
+           for (size_t i = 0, size = std::min(Vector::Size, nb::len(arr)); i < size; ++i)
+               (*v)[i] = nb::cast<Value>(arr[i]);
+        })
+        .def("__len__", [](const Vector &) -> size_t { return Vector::Size; })
+        .def(-nb::self)
+        .def(nb::self == nb::self)
+        .def(nb::self != nb::self)
+        .def(nb::self + nb::self)
+        .def(nb::self - nb::self)
+        .def(nb::self * nb::self)
+        .def(Value() + nb::self)
+        .def(Value() - nb::self)
+        .def(Value() * nb::self)
+        .def(Value() / nb::self)
+        .def(nb::self / nb::self)
+        .def(nb::self += nb::self)
+        .def(nb::self -= nb::self)
+        .def(nb::self *= nb::self)
+        .def(nb::self /= nb::self)
+        .def("__getitem__", [](const Vector &a, size_t index) -> Value {
+            if (index >= Vector::Size)
+                throw nb::index_error();
+            return a[index];
          }, "index"_a)
-         .def("__setitem__", [Size](Array &a, size_t index, Value value) {
-             if (index >= Size)
-                 throw py::index_error();
+         .def("__setitem__", [](Vector &a, size_t index, Value value) {
+             if (index >= Vector::Size)
+                 throw nb::index_error();
              a[index] = value;
          }, "index"_a, "value"_a)
-         .def_property("x", [](const Array &a) { return a.x(); },
-                            [](Array &a, const Value &v) { a.x() = v; })
-         .def_property("y", [](const Array &a) { return a.y(); },
-                            [](Array &a, const Value &v) { a.y() = v; })
-         .def_buffer([Size](Array &m) -> py::buffer_info {
-              return py::buffer_info(
-                  m.v,                                    // Pointer to buffer
-                  sizeof(Value),                          // Size of one scalar
-                  py::format_descriptor<Value>::format(), // Python struct-style format descriptor
-                  1,                                      // Number of dimensions
-                  { Size },                               // Buffer dimensions
-                  { sizeof(Value) }
-              );
-         })
-         .def("__repr__", [](const Array &a) {
-             std::ostringstream oss;
-             oss << a;
-             return oss.str();
-         });
+         .def_prop_rw("x", [](const Vector &a) { return a.x(); },
+                           [](Vector &a, const Value &v) { a.x() = v; })
+         .def_prop_rw("y", [](const Vector &a) { return a.y(); },
+                           [](Vector &a, const Value &v) { a.y() = v; })
+         .def("__dlpack__", [](nb::handle_t<Vector> self) {
+             const Vector &a = nb::cast<const Vector &>(self);
+             const size_t shape[1] = { Vector::Size };
+             return nb::ndarray<float>((void *) a.data(), 1, shape, self);
+          })
+          .def("__repr__", [](const Vector &a) {
+              std::ostringstream oss;
+              oss << a;
+              return oss.str();
+          });
 
 
     if constexpr (Size == 2)
-        array.def(py::init<Value, Value>());
+        type.def(nb::init<Value, Value>());
 
     if constexpr (Size == 3) {
-        array.def(py::init<Value, Value, Value>());
-        array.def_property("z", [](const Array &a) { return a.z(); },
-                                [](Array &a, const Value &v) { a.z() = v; });
+        type.def(nb::init<Value, Value, Value>());
+        type.def_prop_rw("z", [](const Vector &a) { return a.z(); },
+                              [](Vector &a, const Value &v) { a.z() = v; });
     }
 
-    py::implicitly_convertible<py::sequence, Array>();
-    py::implicitly_convertible<Value, Array>();
-    return array;
+    if constexpr (Size == 4) {
+        type.def(nb::init<Value, Value, Value, Value>());
+        type.def_prop_rw("z", [](const Vector &a) { return a.z(); },
+                              [](Vector &a, const Value &v) { a.z() = v; });
+        type.def_prop_rw("w", [](const Vector &a) { return a.w(); },
+                              [](Vector &a, const Value &v) { a.w() = v; });
+    }
+
+    nb::detail::implicitly_convertible(
+        [](PyTypeObject *, PyObject *src,
+           nb::detail::cleanup_list *) noexcept -> bool {
+            return PySequence_Check(src) || PyNumber_Check(src);
+        },
+        &typeid(Vector));
+
+    return type;
+}
+
+template <typename Matrix>
+auto register_matrix_type(nb::module_ &m, const char *name) {
+    using Vector = typename Matrix::Column;
+    using Value = typename Matrix::Value;
+    constexpr size_t Size = Matrix::Size;
+
+    auto type = nb::class_<Matrix>(m, name)
+        .def(nb::init<>())
+        .def(nb::init<float>())
+        .def(nb::init<const Matrix &>());
+
+    type.def("__init__",
+             [](Matrix *m, const nb::ndarray<Value, nb::shape<Size, Size>, nb::ro, nb::device::cpu> &array) {
+                new (m) Matrix();
+                for (size_t i = 0; i < Matrix::Size; ++i) {
+                    for (size_t j = 0; j < Matrix::Size; ++j) {
+                        m->m[j][i] = array(i, j);  // Column-major storage
+                    }
+                }
+             })
+        .def_prop_ro("T", &Matrix::T)
+        .def("__matmul__", [](const Matrix &a, const Matrix &b) { return a * b; }, nb::is_operator())
+        .def("__len__", [](const Matrix &) -> size_t { return Matrix::Size; })
+        .def("__getitem__", [](const Matrix &m, size_t index) -> const Vector& {
+            if (index >= Vector::Size)
+                throw nb::index_error();
+            return m.m[index];
+        })
+        .def("__setitem__", [](Matrix &m, size_t index, const Vector &value) {
+            if (index >= Vector::Size)
+                throw nb::index_error();
+            m.m[index] = value;
+        })
+        .def("__dlpack__", [](const Matrix *self) {
+            Matrix *t = new Matrix(self->T());
+
+            nb::capsule owner(t, [](void *p) noexcept {
+                delete (Matrix *) p;
+            });
+
+            return nb::ndarray<float>(&t->m, {Matrix::Size, Matrix::Size}, owner);
+         })
+        .def("__repr__", [](const Matrix &m) {
+            std::ostringstream oss;
+            oss << m;
+            return oss.str();
+        })
+        .def_static("scale", nb::overload_cast<const Vector3f &>(&Matrix::scale))
+        .def_static("rotate",
+                    [](const Vector3f &axis, float angle) {
+                        return Matrix::rotate(axis, angle);
+                    },
+                    "axis"_a, "angle"_a);
+    return type;
 }
 
 #if defined(__clang__)
 #  pragma clang diagnostic pop
 #endif
 
-void register_vector(py::module &m) {
+void register_vector(nb::module_ &m) {
     register_vector_type<Vector2i>(m, "Vector2i");
     register_vector_type<Vector2f>(m, "Vector2f");
     register_vector_type<Vector3f>(m, "Vector3f");
+    register_vector_type<Vector4f>(m, "Vector4f");
 
-    py::class_<Matrix4f>(m, "Matrix4f", py::buffer_protocol())
-        .def(py::init<>())
-        .def(py::init<float>())
-        .def("__matmul__", [](const Matrix4f &a, const Matrix4f &b) { return a * b; }, py::is_operator())
-        .def("__getitem__",
-             [](const Matrix4f &m, std::pair<size_t, size_t> index) -> float {
-                 if (index.first >= 4 || index.second >= 4)
-                     throw py::index_error();
-                 return m.m[index.second][index.first];
-             },
-             "index"_a)
-        .def("__setitem__",
-             [](Matrix4f &m, std::pair<size_t, size_t> index, float value) {
-                 if (index.first >= 4 || index.second >= 4)
-                     throw py::index_error();
-                 m.m[index.second][index.first] = value;
-             },
-             "index"_a, "value"_a)
-        .def_static(
-            "translate",
-            [](const Vector3f &amount) { return Matrix4f::translate(amount); },
-            "amount"_a)
-        .def_static(
-            "scale",
-            [](const Vector3f &amount) { return Matrix4f::scale(amount); },
-            "amount"_a)
-        .def_static(
-            "rotate",
-            [](const Vector3f &axis, float angle) {
-                return Matrix4f::rotate(axis, angle);
-            },
-            "axis"_a, "angle"_a)
+    register_matrix_type<Matrix3f>(m, "Matrix3f");
+    register_matrix_type<Matrix4f>(m, "Matrix4f")
+        .def_static("translate", &Matrix4f::translate)
         .def_static(
             "perspective",
             [](float fov, float near_, float far_, float aspect) {
@@ -141,22 +181,7 @@ void register_vector(py::module &m) {
             [](const Vector3f &origin, const Vector3f &target, const Vector3f &up) {
                 return Matrix4f::look_at(origin, target, up);
             },
-            "origin"_a, "target"_a, "up"_a)
-        .def_buffer([](Matrix4f &m) -> py::buffer_info {
-            return py::buffer_info(
-                m.m,                                    // Pointer to buffer
-                sizeof(float),                          // Size of one scalar
-                py::format_descriptor<float>::format(), // Python struct-style
-                                                        // format descriptor
-                2,                                      // Number of dimensions
-                { 4, 4 },                               // Buffer dimensions
-                { sizeof(float), sizeof(float) * 4 });
-        })
-        .def("__repr__", [](const Matrix4f &m) {
-            std::ostringstream oss;
-            oss << m;
-            return oss.str();
-        });
+            "origin"_a, "target"_a, "up"_a);
 }
 
 #endif

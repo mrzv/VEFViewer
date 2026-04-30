@@ -4,18 +4,19 @@
 #include <nanogui/texture.h>
 #include "opengl_check.h"
 
+
 NAMESPACE_BEGIN(nanogui)
 
-RenderPass::RenderPass(std::vector<Object *> color_targets,
-                       Object *depth_target,
-                       Object *stencil_target,
-                       Object *blit_target,
-                       bool clear)
-    : m_targets(color_targets.size() + 2), m_clear(clear),
-      m_clear_color(color_targets.size()), m_viewport_offset(0),
-      m_viewport_size(0), m_framebuffer_size(0), m_depth_test(DepthTest::Less),
-      m_depth_write(true), m_cull_mode(CullMode::Back), m_blit_target(blit_target),
-      m_active(false), m_framebuffer_handle(0) {
+RenderPass::RenderPass(const std::vector<Object *> &color_targets,
+                       Object *depth_target, Object *stencil_target,
+                       Object *blit_target, bool clear)
+    : m_targets(color_targets.size() + 2),
+      m_targets_ref(color_targets.size() + 2),
+      m_clear_color(color_targets.size()), m_clear(clear), m_clear_stencil(0),
+      m_clear_depth(1.f), m_viewport_offset(0), m_viewport_size(0),
+      m_framebuffer_size(0), m_depth_test(DepthTest::Less), m_depth_write(true),
+      m_cull_mode(CullMode::Back), m_blit_target(blit_target), m_active(false),
+      m_framebuffer_handle(0) {
 
     m_targets[0] = depth_target;
     m_targets[1] = stencil_target;
@@ -23,13 +24,23 @@ RenderPass::RenderPass(std::vector<Object *> color_targets,
         m_targets[i + 2] = color_targets[i];
         m_clear_color[i] = Color(0, 0, 0, 0);
     }
-    m_clear_stencil = 0;
-    m_clear_depth = 1.f;
 
-    if (!m_targets[0].get()) {
+    // Avoid a potential reference cycle involving 'RenderPass' and 'Screen'
+    for (size_t i = 0; i < m_targets.size(); ++i) {
+        Object *o = m_targets[i];
+
+        bool inc_ref = o && dynamic_cast<Screen *>(o) == nullptr;
+        m_targets_ref[i] = inc_ref;
+        if (inc_ref)
+            o->inc_ref();
+    }
+
+    if (!m_targets[0]) {
         m_depth_write = false;
         m_depth_test = DepthTest::Always;
     }
+
+	CHK(glGetIntegerv(GL_FRAMEBUFFER_BINDING, &m_prev_framebuffer_handle));
 
     CHK(glGenFramebuffers(1, &m_framebuffer_handle));
     CHK(glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer_handle));
@@ -41,6 +52,7 @@ RenderPass::RenderPass(std::vector<Object *> color_targets,
     bool has_texture = false,
          has_screen  = false;
 
+    Screen *screen = nullptr;
     for (size_t i = 0; i < m_targets.size(); ++i) {
         GLenum attachment_id;
         if (i == 0)
@@ -50,8 +62,8 @@ RenderPass::RenderPass(std::vector<Object *> color_targets,
         else
             attachment_id = (GLenum) (GL_COLOR_ATTACHMENT0 + i - 2);
 
-        Screen *screen = dynamic_cast<Screen *>(m_targets[i].get());
-        Texture *texture = dynamic_cast<Texture *>(m_targets[i].get());
+        screen = dynamic_cast<Screen *>(m_targets[i]);
+        Texture *texture = dynamic_cast<Texture *>(m_targets[i]);
         if (screen) {
             m_framebuffer_size = max(m_framebuffer_size, screen->framebuffer_size());
 #if defined(NANOGUI_USE_OPENGL)
@@ -79,7 +91,7 @@ RenderPass::RenderPass(std::vector<Object *> color_targets,
 
     if (has_screen && !has_texture) {
         CHK(glDeleteFramebuffers(1, &m_framebuffer_handle));
-        m_framebuffer_handle = 0;
+        m_framebuffer_handle = screen->framebuffer_handle();
     } else {
 #if defined(NANOGUI_USE_OPENGL)
         CHK(glDrawBuffers((GLsizei) draw_buffers.size(), draw_buffers.data()));
@@ -133,10 +145,15 @@ RenderPass::RenderPass(std::vector<Object *> color_targets,
         }
     }
 
-    CHK(glBindFramebuffer(GL_FRAMEBUFFER, 0));
+    CHK(glBindFramebuffer(GL_FRAMEBUFFER, m_prev_framebuffer_handle));
 }
 
 RenderPass::~RenderPass() {
+    for (size_t i = 0; i < m_targets.size(); ++i) {
+        if (m_targets_ref[i])
+            m_targets[i]->dec_ref();
+    }
+
     CHK(glDeleteFramebuffers(1, &m_framebuffer_handle));
 }
 
@@ -157,6 +174,8 @@ void RenderPass::begin() {
     m_scissor_test_backup = glIsEnabled(GL_SCISSOR_TEST);
     m_cull_face_backup = glIsEnabled(GL_CULL_FACE);
     m_blend_backup = glIsEnabled(GL_BLEND);
+
+    CHK(glGetIntegerv(GL_FRAMEBUFFER_BINDING, &m_prev_framebuffer_handle));
 
     CHK(glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer_handle));
     set_viewport(m_viewport_offset, m_viewport_size);
@@ -207,7 +226,7 @@ void RenderPass::end() {
         throw std::runtime_error("RenderPass::end(): render pass is not active!");
 #endif
 
-    CHK(glBindFramebuffer(GL_FRAMEBUFFER, 0));
+    CHK(glBindFramebuffer(GL_FRAMEBUFFER, m_prev_framebuffer_handle));
     if (m_blit_target)
         blit_to(Vector2i(0, 0), m_framebuffer_size, m_blit_target, Vector2i(0, 0));
 
@@ -243,7 +262,7 @@ void RenderPass::end() {
 
 void RenderPass::resize(const Vector2i &size) {
     for (size_t i = 0; i < m_targets.size(); ++i) {
-        Texture *texture = dynamic_cast<Texture *>(m_targets[i].get());
+        Texture *texture = dynamic_cast<Texture *>(m_targets[i]);
         if (texture)
             texture->resize(size);
     }
@@ -333,7 +352,7 @@ void RenderPass::blit_to(const Vector2i &src_offset,
                          Object *dst,
                          const Vector2i &dst_offset) {
 #if defined(NANOGUI_USE_GLES) && NANOGUI_GLES_VERSION == 2
-    (void) src_offset; (void) src_size; (void) dst; (void) src_offset;
+    (void) src_offset; (void) src_size; (void) dst; (void) src_offset; (void) dst_offset;
     throw std::runtime_error("RenderPass::blit_to(): not supported on GLES 2!");
 #else
     Screen *screen = dynamic_cast<Screen *>(dst);
@@ -343,7 +362,7 @@ void RenderPass::blit_to(const Vector2i &src_offset,
     GLenum what = 0;
 
     if (screen) {
-        target_id = 0;
+        target_id = screen->framebuffer_handle();
         what = GL_COLOR_BUFFER_BIT;
         if (screen->has_depth_buffer() && m_targets[0])
             what |= GL_STENCIL_BUFFER_BIT;
@@ -364,6 +383,8 @@ void RenderPass::blit_to(const Vector2i &src_offset,
     #if defined(NANOGUI_USE_GLES)
         what = GL_COLOR_BUFFER_BIT;
     #endif
+
+    CHK(glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &m_prev_framebuffer_handle));
 
     CHK(glBindFramebuffer(GL_READ_FRAMEBUFFER, m_framebuffer_handle));
     CHK(glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target_id));
@@ -386,7 +407,7 @@ void RenderPass::blit_to(const Vector2i &src_offset,
                           (GLsizei) dst_end.x(), (GLsizei) dst_end.y(),
                           what, GL_NEAREST));
 
-    CHK(glBindFramebuffer(GL_FRAMEBUFFER, 0));
+    CHK(glBindFramebuffer(GL_FRAMEBUFFER, m_prev_framebuffer_handle));
 #endif
 }
 

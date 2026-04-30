@@ -1,7 +1,9 @@
 #include <nanogui/texture.h>
 #include <nanogui/opengl.h>
 #include "opengl_check.h"
+
 #include <memory>
+#include <cstring>
 
 #if !defined(GL_HALF_FLOAT)
 #  define GL_HALF_FLOAT 0x140B
@@ -113,6 +115,7 @@ void Texture::init() {
 
         if (m_flags & (uint8_t) TextureFlags::RenderTarget)
             upload(nullptr);
+
     } else if (m_flags & (uint8_t) TextureFlags::RenderTarget) {
         CHK(glGenRenderbuffers(1, &m_renderbuffer_handle));
         CHK(glBindRenderbuffer(GL_RENDERBUFFER, m_renderbuffer_handle));
@@ -159,6 +162,26 @@ void Texture::upload(const uint8_t *data) {
         if (data)
             CHK(glPixelStorei(GL_UNPACK_ALIGNMENT, 1));
 
+        const auto preallocate_mip_levels = [&]() {
+            GLint prev_pbo = 0;
+            CHK(glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &prev_pbo));
+            if (prev_pbo != 0)
+                CHK(glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0));
+
+            int mip_levels = 1 + (int) floor(log2((double) std::max(m_size.x(), m_size.y())));
+            CHK(glTexParameteri(tex_mode, GL_TEXTURE_MAX_LEVEL, mip_levels - 1));
+
+            for (int level = 0; level < mip_levels; ++level) {
+                GLsizei w = std::max(1, (GLsizei) m_size.x() >> level);
+                GLsizei h = std::max(1, (GLsizei) m_size.y() >> level);
+                CHK(glTexImage2D(tex_mode, level, internal_format_gl, w, h, 0,
+                                 pixel_format_gl, component_format_gl, nullptr));
+            }
+
+            if (prev_pbo != 0)
+                CHK(glBindBuffer(GL_PIXEL_UNPACK_BUFFER, prev_pbo));
+        };
+
 #if defined(NANOGUI_USE_OPENGL)
         if (data) {
             CHK(glPixelStorei(GL_UNPACK_ROW_LENGTH, 0));
@@ -166,15 +189,30 @@ void Texture::upload(const uint8_t *data) {
             CHK(glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0));
         }
 
-        if (m_samples == 1)
-            CHK(glTexImage2D(tex_mode, 0, internal_format_gl, (GLsizei) m_size.x(),
-                             (GLsizei) m_size.y(), 0, pixel_format_gl, component_format_gl, data));
+        if (m_samples == 1) {
+            // Pre-allocate mip levels to prevent a pipeline stall upon future glGenerateMipmap() calls
+            if (m_min_interpolation_mode == InterpolationMode::Trilinear ||
+                m_mag_interpolation_mode == InterpolationMode::Trilinear) {
+                preallocate_mip_levels();
+                CHK(glTexSubImage2D(tex_mode, 0, 0, 0, (GLsizei) m_size.x(), (GLsizei) m_size.y(),
+                                    pixel_format_gl, component_format_gl, data));
+            } else
+                CHK(glTexImage2D(tex_mode, 0, internal_format_gl, (GLsizei) m_size.x(),
+                                 (GLsizei) m_size.y(), 0, pixel_format_gl, component_format_gl, data));
+        }
         else
             CHK(glTexImage2DMultisample(tex_mode, m_samples, internal_format_gl,
                                         (GLsizei) m_size.x(), (GLsizei) m_size.y(), false));
 #else
-        CHK(glTexImage2D(tex_mode, 0, internal_format_gl, (GLsizei) m_size.x(),
-                         (GLsizei) m_size.y(), 0, pixel_format_gl, component_format_gl, data));
+        // Pre-allocate mip levels to prevent a pipeline stall upon future glGenerateMipmap() calls
+        if (m_min_interpolation_mode == InterpolationMode::Trilinear ||
+            m_mag_interpolation_mode == InterpolationMode::Trilinear) {
+            preallocate_mip_levels();
+            CHK(glTexSubImage2D(tex_mode, 0, 0, 0, (GLsizei) m_size.x(), (GLsizei) m_size.y(),
+                                pixel_format_gl, component_format_gl, data));
+        } else
+            CHK(glTexImage2D(tex_mode, 0, internal_format_gl, (GLsizei) m_size.x(),
+                             (GLsizei) m_size.y(), 0, pixel_format_gl, component_format_gl, data));
 #endif
 
         if (!m_mipmap_manual && (m_min_interpolation_mode == InterpolationMode::Trilinear ||
@@ -194,6 +232,50 @@ void Texture::upload(const uint8_t *data) {
                                   (GLsizei) m_size.x(), (GLsizei) m_size.y()));
 #endif
     }
+}
+
+void Texture::upload_async(const uint8_t *data, void (*callback)(void*), void *payload) {
+#if defined(NANOGUI_USE_OPENGL) || (defined(NANOGUI_USE_GLES) && NANOGUI_GLES_VERSION >= 3)
+    // GL does not let us upload asynchronously per se, but we can copy our data to a
+    // driver-owned PBO and then trigger an upload from there. By controlling the data,
+    // the driver can upload asynchronously *in principle* which seems to actually happen
+    // on some platforms (tested NVIDIA).
+    const size_t dataSize = bytes_per_pixel() * m_size.x() * m_size.y();
+
+    GLuint pbo = 0;
+    CHK(glGenBuffers(1, &pbo));
+    CHK(glBindBuffer(GL_PIXEL_UNPACK_BUFFER, pbo));
+    CHK(glBufferData(GL_PIXEL_UNPACK_BUFFER, dataSize, NULL, GL_STREAM_DRAW));
+
+    void *ptr = glMapBufferRange(GL_PIXEL_UNPACK_BUFFER, 0, dataSize,
+      GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
+
+    if (!ptr) {
+        CHK(glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0));
+        CHK(glDeleteBuffers(1, &pbo));
+
+        callback(payload);
+
+        throw std::runtime_error("Texture::upload_async(): failed to map PBO; likely OOM!");
+    }
+
+    memcpy(ptr, data, dataSize);
+    CHK(glUnmapBuffer(GL_PIXEL_UNPACK_BUFFER));
+
+    CHK(glPixelStorei(GL_UNPACK_ALIGNMENT, 1));
+    CHK(glPixelStorei(GL_UNPACK_ROW_LENGTH, 0));
+    CHK(glPixelStorei(GL_UNPACK_SKIP_ROWS, 0));
+    CHK(glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0));
+
+    upload(nullptr);
+
+    CHK(glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0));
+    CHK(glDeleteBuffers(1, &pbo));
+#else
+    upload(data);
+#endif
+
+    callback(payload);
 }
 
 void Texture::upload_sub_region(const uint8_t *data, const Vector2i& origin, const Vector2i& size) {
@@ -418,8 +500,12 @@ static void gl_map_texture_format(Texture::PixelFormat &pixel_format,
                 case ComponentFormat::UInt16:
                 case ComponentFormat::Int32:
                 case ComponentFormat::UInt32:
+#if defined(GL_DEPTH24_STENCIL8)
                     component_format = ComponentFormat::UInt32;
-                    internal_format_gl = GL_DEPTH_COMPONENT24;
+                    internal_format_gl = GL_DEPTH24_STENCIL8;
+#else
+                    throw std::runtime_error("GL_DEPTH24_STENCIL8 not supported!");
+#endif
                     break;
 
                 case ComponentFormat::Float16:
@@ -441,7 +527,9 @@ static void gl_map_texture_format(Texture::PixelFormat &pixel_format,
         case ComponentFormat::Int8:    component_format_gl = GL_BYTE;           break;
         case ComponentFormat::UInt8:   component_format_gl = GL_UNSIGNED_BYTE;  break;
         case ComponentFormat::Int16:   component_format_gl = GL_SHORT;          break;
+        case ComponentFormat::Int32:   component_format_gl = GL_INT;            break;
         case ComponentFormat::UInt16:  component_format_gl = GL_UNSIGNED_SHORT; break;
+        case ComponentFormat::UInt32:  component_format_gl = GL_UNSIGNED_INT;   break;
         case ComponentFormat::Float16: component_format_gl = GL_HALF_FLOAT;     break;
         case ComponentFormat::Float32: component_format_gl = GL_FLOAT;          break;
         default:

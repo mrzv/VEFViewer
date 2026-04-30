@@ -15,15 +15,18 @@
 
 #pragma once
 
-#include <stdint.h>
+#include <cstdint>
+#include <utility>
 #include <functional>
-#include <vector>
 #include <string>
+#include <string_view>
+#include <vector>
 #include <stdexcept>
+#include <cassert>
 
 #define NANOGUI_VERSION_MAJOR 0
-#define NANOGUI_VERSION_MINOR 1
-#define NANOGUI_VERSION_PATCH 4
+#define NANOGUI_VERSION_MINOR 3
+#define NANOGUI_VERSION_PATCH 0
 
 #define NANOGUI_STRINGIFY(x) #x
 #define NANOGUI_TOSTRING(x)  NANOGUI_STRINGIFY(x)
@@ -201,54 +204,51 @@ class Window;
  * and GLFW on your own, while still using NanoGUI's classes.
  * \endrst
  */
-extern NANOGUI_EXPORT void init();
+extern NANOGUI_EXPORT void init(bool color_management = false);
 
 /// Static shutdown; should be called before the application terminates.
 extern NANOGUI_EXPORT void shutdown();
 
+/// The nanogui mainloop can be in the following set of states
+enum class RunMode : uint32_t {
+    /// The mainloop is currently stopped
+    Stopped,
+
+    /// Windows are redrawn lazily as events arrive
+    Lazy,
+
+    /// Windows are redrawn based on the screen's refresh rate
+    VSync,
+
+    /// Windows are redrawn as quickly as possible. Will use 100% CPU.
+    Eager
+};
+
 /**
  * \brief Enter the application main loop
  *
- * \param refresh
- *     NanoGUI issues a redraw call whenever an keyboard/mouse/.. event is
- *     received. In the absence of any external events, it enforces a redraw
- *     once every ``refresh`` milliseconds. To disable the refresh timer,
- *     specify a negative value here.
- *
- * \param detach
- *     This parameter only exists in the Python bindings. When the active
- *     \c Screen instance is provided via the \c detach parameter, the
- *     ``mainloop()`` function becomes non-blocking and returns
- *     immediately (in this case, the main loop runs in parallel on a newly
- *     created thread). This feature is convenient for prototyping user
- *     interfaces on an interactive Python command prompt. When
- *     ``detach != None``, the function returns an opaque handle that
- *     will release any resources allocated by the created thread when the
- *     handle's ``join()`` method is invoked (or when it is garbage
- *     collected).
- *
- * \remark
- *     Unfortunately, Mac OS X strictly requires all event processing to take
- *     place on the application's main thread, which is fundamentally
- *     incompatible with this type of approach. Thus, NanoGUI relies on a
- *     rather crazy workaround on Mac OS (kudos to Dmitriy Morozov):
- *     ``mainloop()`` launches a new thread as before but then uses
- *     libcoro to swap the thread execution environment (stack, registers, ..)
- *     with the main thread. This means that the main application thread is
- *     hijacked and processes events in the main loop to satisfy the
- *     requirements on Mac OS, while the thread that actually returns from this
- *     function is the newly created one (paradoxical, as that may seem).
- *     Deleting or ``join()``ing the returned handle causes application to
- *     wait for the termination of the main loop and then swap the two thread
- *     environments back into their initial configuration.
+ * \param mode
+ *     By default, NanoGUI redraws the window contents based on the screen's
+ *     native refresh rate (e.g., 60FPS). To save power, prefer \ref
+ *     RunMode::Lazy, which only redraws when processing of keyboard/mouse/..
+ *     events explicitly *requests* a redraw by returning \c true. A manual
+ *     redraw can also be triggered using \ref Screen::redraw(). The last
+ *     option, \ref RunMode::Eager, runs the main loop while merely polling for
+ *     events, which will use 100% CPU.
  */
-extern NANOGUI_EXPORT void mainloop(float refresh = -1.f);
+extern NANOGUI_EXPORT void run(RunMode mode = RunMode::VSync);
 
-/// Request the application main loop to terminate (e.g. if you detached mainloop).
-extern NANOGUI_EXPORT void leave();
+/// Adjust the application's run mode following a call to \ref run().
+extern NANOGUI_EXPORT void set_run_mode(RunMode mode);
 
-/// Return whether or not a main loop is currently active
-extern NANOGUI_EXPORT bool active();
+/// Query the application's run mode
+extern NANOGUI_EXPORT RunMode run_mode();
+
+/// Terminate the main loop
+inline void leave() { set_run_mode(RunMode::Stopped); }
+
+/// Check if the main loop is still active
+inline bool active() { return run_mode() != RunMode::Stopped; }
 
 /**
  * \brief Enqueue a function to be executed executed before
@@ -258,22 +258,6 @@ extern NANOGUI_EXPORT bool active();
  * for queuing up UI-related state changes from other threads.
  */
 extern NANOGUI_EXPORT void async(const std::function<void()> &func);
-
-/**
- * \brief Open a native file open/save dialog.
- *
- * \param filetypes
- *     Pairs of permissible formats with descriptions like
- *     ``("png", "Portable Network Graphics")``.
- *
- * \param save
- *     Set to ``true`` if you would like subsequent file dialogs to open
- *     at whatever folder they were in when they close this one.
- */
-extern NANOGUI_EXPORT std::string
-file_dialog(const std::vector<std::pair<std::string, std::string>> &filetypes,
-            bool save);
-
 
 /**
  * \brief Check for the availability of displays with 10-bit color and/or
@@ -290,24 +274,51 @@ file_dialog(const std::vector<std::pair<std::string, std::string>> &filetypes,
  */
 extern NANOGUI_EXPORT std::pair<bool, bool> test_10bit_edr_support();
 
+/// Selection of file/folder dialog types supported by file_dialog()
+enum class FileDialogType {
+    /// Open a single file
+    Open,
+
+    /// Open multiple files
+    OpenMultiple,
+
+    /// Save a single file
+    Save,
+
+    /// Pick a single folder (``filters`` not supported)
+    PickFolder,
+
+    /// Pick multiple folders (``filters`` argument must be empty)
+    PickFolderMultiple
+};
+
 /**
- * \brief Open a native file open dialog, which allows multiple selection.
+ * \brief Open a native file/folder dialog
  *
- * \param filetypes
- *     Pairs of permissible formats with descriptions like
- *     ``("png", "Portable Network Graphics")``.
+ * This function can instantiate variety of file dialogs using native UI
+ * widgets. This functionality is bsaed on the bundled
+ * ``nativefiledialog-extended`` [1] library.
  *
- * \param save
- *     Set to ``true`` if you would like subsequent file dialogs to open
- *     at whatever folder they were in when they close this one.
+ * [1] https://github.com/btzy/nativefiledialog-extended
  *
- * \param multiple
- *     Set to ``true`` if you would like to be able to select multiple
- *     files at once. May not be simultaneously true with \p save.
+ * \param type
+ *     The type of dialog. For \ref FileDialogType::Open, \ref FileDialogType::Save,
+ *     and \ref FileDialogType::PickFolder, the output array contains at most one
+ *     entry.
+ *
+ * \param filter
+ *     Specify file formats with descriptions to indicate a preference for specific
+ *     file types.
+ *
+ * \param default_path
+ *     If specified, the OS dialog will show files/folders at a specified starting
+ *     location.
  */
 extern NANOGUI_EXPORT std::vector<std::string>
-file_dialog(const std::vector<std::pair<std::string, std::string>> &filetypes,
-            bool save, bool multiple);
+file_dialog(Widget *parent,
+            FileDialogType type,
+            const std::vector<std::pair<std::string, std::string>> &filters = {},
+            const std::string &default_path = {});
 
 #if defined(__APPLE__) || defined(DOXYGEN_DOCUMENTATION_BUILD)
 /**
@@ -339,13 +350,13 @@ extern NANOGUI_EXPORT std::vector<std::pair<int, std::string>>
 /// Convenience function for instanting a PNG icon from the application's data segment (via bin2c)
 #define nvgImageIcon(ctx, name) nanogui::__nanogui_get_image(ctx, #name, name##_png, name##_png_size)
 /// Helper function used by nvg_image_icon
-extern NANOGUI_EXPORT int __nanogui_get_image(NVGcontext *ctx, const std::string &name,
+extern NANOGUI_EXPORT int __nanogui_get_image(NVGcontext *ctx, std::string_view name,
                                               uint8_t *data, uint32_t size);
 
 NAMESPACE_END(nanogui)
 
-NAMESPACE_BEGIN(enoki)
-/// Base class of all Enoki arrays
+NAMESPACE_BEGIN(drjit)
+/// Base class of all Dr.Jit arrays
 template <typename Value_, bool IsMask_, typename Derived_> struct ArrayBase;
-NAMESPACE_END(enoki)
+NAMESPACE_END(drjit)
 

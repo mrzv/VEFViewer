@@ -16,10 +16,13 @@
 
 #include <nanogui/widget.h>
 #include <nanogui/texture.h>
+#include <nanogui/colorpass.h>
+#include <nanogui/ema.h>
 
 NAMESPACE_BEGIN(nanogui)
 
 class Texture;
+class RestartableTimer;
 
 /**
  * \class Screen screen.h nanogui/screen.h
@@ -43,6 +46,9 @@ public:
      *
      * \param resizable
      *     If creating a window, should it be resizable?
+     *
+     * \param maximized
+     *     Specifies whether the window should be maximized upon creation
      *
      * \param fullscreen
      *     Specifies whether to create a windowed or full-screen view
@@ -76,8 +82,9 @@ public:
      */
     Screen(
         const Vector2i &size,
-        const std::string &caption = "Unnamed",
+        std::string_view caption = "Unnamed",
         bool resizable = true,
+        bool maximized = false,
         bool fullscreen = false,
         bool depth_buffer = true,
         bool stencil_buffer = true,
@@ -90,10 +97,10 @@ public:
     virtual ~Screen();
 
     /// Get the window title bar caption
-    const std::string &caption() const { return m_caption; }
+    std::string_view caption() const { return m_caption; }
 
     /// Set the window title bar caption
-    void set_caption(const std::string &caption);
+    void set_caption(std::string_view caption);
 
     /// Return the screen's background color
     const Color &background() const { return m_background; }
@@ -103,6 +110,9 @@ public:
 
     /// Set the top-level window visibility (no effect on full-screen windows)
     void set_visible(bool visible);
+
+    /// Move window relatively
+    void move_window(const Vector2i& rel);
 
     /// Set window size
     void set_size(const Vector2i& size);
@@ -174,8 +184,15 @@ public:
     /// Window resize event handler
     virtual bool resize_event(const Vector2i& size);
 
+    /// Window maximization event handler
+    virtual bool maximize_event(bool maximized);
+
+    /// Retrieve the resize callback
+    const std::function<void(Vector2i)> &resize_callback() const {
+        return m_resize_callback;
+    }
+
     /// Set the resize callback
-    std::function<void(Vector2i)> resize_callback() const { return m_resize_callback; }
     void set_resize_callback(const std::function<void(Vector2i)> &callback) {
         m_resize_callback = callback;
     }
@@ -204,6 +221,24 @@ public:
     /// Does the framebuffer use a floating point representation
     bool has_float_buffer() const { return m_float_buffer; }
 
+    /// Get the index of the last (or current) frame being rendered
+    uint64_t frame_index() const { return m_frame_index; }
+
+    /// Get a smoothed estimate of the rendering time per frame (second-based)
+    double frame_time() const { return m_frame_timer.value(); }
+
+    /// Does the screen apply color management as a post processing shader?
+    bool applies_color_management() const {
+#if defined(NANOGUI_USE_METAL)
+        return false;
+#else
+        return m_color_pass;
+#endif
+    }
+
+    /// How many bits per sample does the framebuffer use?
+    uint32_t bits_per_sample() const { return m_bits_per_sample; }
+
 #if defined(NANOGUI_USE_METAL)
     /// Return the associated CAMetalLayer object
     void *metal_layer() const;
@@ -221,9 +256,6 @@ public:
     /// Shut down GLFW when the window is closed?
     void set_shutdown_glfw(bool v) { m_shutdown_glfw = v; }
     bool shutdown_glfw() { return m_shutdown_glfw; }
-
-    /// Is a tooltip currently fading in?
-    bool tooltip_fade_in_progress() const;
 
     using Widget::perform_layout;
 
@@ -252,6 +284,10 @@ public:
     /// Initialize the \ref Screen
     void initialize(GLFWwindow *window, bool shutdown_glfw);
 
+    /// Like mouse_motion_event(), but also capture fractional motion
+    virtual bool mouse_motion_event_f(const Vector2f &p, const Vector2f &rel,
+                                      int button, int modifiers);
+
     /* Event handlers */
     void cursor_pos_callback_event(double x, double y);
     void mouse_button_callback_event(int button, int action, int modifiers);
@@ -263,10 +299,15 @@ public:
 
     /* Internal helper functions */
     void update_focus(Widget *widget);
-    void dispose_window(Window *window);
+    void dispose_widget(Widget *widget);
     void center_window(Window *window);
     void move_window_to_front(Window *window);
     void draw_widgets();
+    void draw_tooltip();
+
+#if defined(NANOGUI_USE_OPENGL) || defined(NANOGUI_USE_GLES)
+    uint32_t framebuffer_handle() const;
+#endif
 
 protected:
     GLFWwindow *m_glfw_window = nullptr;
@@ -278,10 +319,11 @@ protected:
     float m_pixel_ratio;
     int m_mouse_state, m_modifiers;
     Vector2i m_mouse_pos;
+    Vector2f m_mouse_pos_f;
     bool m_drag_active;
     Widget *m_drag_widget = nullptr;
     double m_last_interaction;
-    bool m_process_events = true;
+    double m_last_draw;
     Color m_background;
     std::string m_caption;
     bool m_shutdown_glfw;
@@ -289,12 +331,24 @@ protected:
     bool m_depth_buffer;
     bool m_stencil_buffer;
     bool m_float_buffer;
+    uint32_t m_bits_per_sample;
+    bool m_wants_color_management = false;
+    float m_display_sdr_white_level_override = 0.0f;
     bool m_redraw;
     std::function<void(Vector2i)> m_resize_callback;
+    RunMode m_last_run_mode;
+    ref<Texture> m_depth_stencil_texture;
+    ref<RestartableTimer> m_tooltip_timer;
+    bool m_tooltip_force_visible = false;
+    EMA<double> m_frame_timer;
+    uint64_t m_frame_index;
 #if defined(NANOGUI_USE_METAL)
     void *m_metal_texture = nullptr;
     void *m_metal_drawable = nullptr;
-    ref<Texture> m_depth_stencil_texture;
+    void *m_nswin = nullptr;
+#else
+    ref<Texture> m_color_texture;
+    ref<ColorPass> m_color_pass;
 #endif
 };
 

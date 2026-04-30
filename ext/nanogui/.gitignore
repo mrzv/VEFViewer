@@ -1,14 +1,17 @@
-*.exe
-*.lib
-*.cmake
+*\.exe
+*\.lib
+*\.cmake
+*\.pyi
+py\.typed
 .DS_Store
 ext_build
 nanogui_resources.*
 build
 CMakeCache.txt
 CMakeFiles
-.ninja_deps
-.ninja_log
+\.ninja_deps
+\.ninja_log
+install_manifest\.txt
 build.ninja
 rules.ninja
 Makefile
@@ -23,10 +26,16 @@ example_icons.bc
 example_icons.js
 example_icons.wasm
 example_icons.exe
+example_hdr
+example_hdr.bc
+example_hdr.js
+example_hdr.wasm
+example_hdr.exe
 icons
 *~
 nanogui*.so
 nanogui*.pyd
+libnanobind-static.a
 libnanogui.so
 libnanogui.a
 libnanogui.bc
@@ -46,4 +55,5 @@ docs/api
 resources/nanogui-entypo
 
 compile_commands.json
-.clangd
+\.clangd
+\.cache

@@ -26,18 +26,28 @@ NAMESPACE_BEGIN(nanogui)
  */
 class NANOGUI_EXPORT Label : public Widget {
 public:
-    Label(Widget *parent, const std::string &caption,
-          const std::string &font = "sans", int font_size = -1);
+    Label(Widget *parent, std::string_view caption,
+          std::string_view font = "sans", int font_size = -1);
 
     /// Get the label's text caption
-    const std::string &caption() const { return m_caption; }
+    std::string_view caption() const { return m_caption; }
     /// Set the label's text caption
-    void set_caption(const std::string &caption) { m_caption = caption; }
+    void set_caption(std::string_view caption) {
+        if (m_caption != caption) {
+            m_caption = caption;
+            preferred_size_changed();
+        }
+    }
 
     /// Set the currently active font (2 are available by default: 'sans' and 'sans-bold')
-    void set_font(const std::string &font) { m_font = font; }
+    void set_font(std::string_view font) {
+        if (m_font != font) {
+            m_font = font;
+            preferred_size_changed();
+        }
+    }
     /// Get the currently active font
-    const std::string &font() const { return m_font; }
+    std::string_view font() const { return m_font; }
 
     /// Get the label color
     Color color() const { return m_color; }
@@ -47,8 +57,11 @@ public:
     /// Set the \ref Theme used to draw this widget
     virtual void set_theme(Theme *theme) override;
 
+protected:
     /// Compute the size needed to fully display the label
-    virtual Vector2i preferred_size(NVGcontext *ctx) const override;
+    virtual Vector2i preferred_size_impl(NVGcontext *ctx) const override;
+
+public:
 
     /// Draw the label
     virtual void draw(NVGcontext *ctx) override;

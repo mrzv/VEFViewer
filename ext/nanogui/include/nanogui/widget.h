@@ -14,8 +14,6 @@
 
 #include <nanogui/object.h>
 #include <nanogui/theme.h>
-#include <vector>
-#include <algorithm>
 
 NAMESPACE_BEGIN(nanogui)
 
@@ -34,6 +32,9 @@ class NANOGUI_EXPORT Widget : public Object {
 public:
     /// Construct a new widget with the given parent widget
     Widget(Widget *parent);
+
+    /// Free all resources used by the widget and any children
+    virtual ~Widget();
 
     /// Return the parent widget
     Widget *parent() { return m_parent; }
@@ -70,17 +71,32 @@ public:
     /// Return the size of the widget
     const Vector2i &size() const { return m_size; }
     /// set the size of the widget
-    void set_size(const Vector2i &size) { m_size = size; }
+    void set_size(const Vector2i &size) {
+        if (m_size != size) {
+            m_size = size;
+            preferred_size_changed();
+        }
+    }
 
     /// Return the width of the widget
     int width() const { return m_size.x(); }
     /// Set the width of the widget
-    void set_width(int width) { m_size.x() = width; }
+    void set_width(int width) {
+        if (m_size.x() != width) {
+            m_size.x() = width;
+            preferred_size_changed();
+        }
+    }
 
     /// Return the height of the widget
     int height() const { return m_size.y(); }
     /// Set the height of the widget
-    void set_height(int height) { m_size.y() = height; }
+    void set_height(int height) {
+        if (m_size.y() != height) {
+            m_size.y() = height;
+            preferred_size_changed();
+        }
+    }
 
     /**
      * \brief Set the fixed size of this widget
@@ -91,7 +107,12 @@ public:
      * size; this is done with a call to \ref set_size or a call to \ref perform_layout()
      * in the parent widget.
      */
-    void set_fixed_size(const Vector2i &fixed_size) { m_fixed_size = fixed_size; }
+    void set_fixed_size(const Vector2i &fixed_size) {
+        if (m_fixed_size != fixed_size) {
+            m_fixed_size = fixed_size;
+            preferred_size_changed();
+        }
+    }
 
     /// Return the fixed size (see \ref set_fixed_size())
     const Vector2i &fixed_size() const { return m_fixed_size; }
@@ -101,9 +122,19 @@ public:
     // Return the fixed height (see \ref set_fixed_size())
     int fixed_height() const { return m_fixed_size.y(); }
     /// Set the fixed width (see \ref set_fixed_size())
-    void set_fixed_width(int width) { m_fixed_size.x() = width; }
+    void set_fixed_width(int width) {
+        if (m_fixed_size.x() != width) {
+            m_fixed_size.x() = width;
+            preferred_size_changed();
+        }
+    }
     /// Set the fixed height (see \ref set_fixed_size())
-    void set_fixed_height(int height) { m_fixed_size.y() = height; }
+    void set_fixed_height(int height) {
+        if (m_fixed_size.y() != height) {
+            m_fixed_size.y() = height;
+            preferred_size_changed();
+        }
+    }
 
     /// Return whether or not the widget is currently visible (assuming all parents are visible)
     bool visible() const { return m_visible; }
@@ -183,13 +214,18 @@ public:
     /// Request the focus to be moved to this widget
     void request_focus();
 
-    const std::string &tooltip() const { return m_tooltip; }
-    void set_tooltip(const std::string &tooltip) { m_tooltip = tooltip; }
+    std::string_view tooltip() const { return m_tooltip; }
+    void set_tooltip(std::string_view tooltip) { m_tooltip = tooltip; }
 
     /// Return current font size. If not set the default of the current theme will be returned
     int font_size() const;
     /// Set the font size of this widget
-    void set_font_size(int font_size) { m_font_size = font_size; }
+    void set_font_size(int font_size) {
+        if (m_font_size != font_size) {
+            m_font_size = font_size;
+            preferred_size_changed();
+        }
+    }
     /// Return whether the font size is explicitly specified for this widget
     bool has_font_size() const { return m_font_size > 0; }
 
@@ -203,7 +239,12 @@ public:
      * Sets the amount of extra scaling applied to *icon* fonts.
      * See \ref nanogui::Widget::m_icon_extra_scale.
      */
-    void set_icon_extra_scale(float scale) { m_icon_extra_scale = scale; }
+    void set_icon_extra_scale(float scale) {
+        if (m_icon_extra_scale != scale) {
+            m_icon_extra_scale = scale;
+            preferred_size_changed();
+        }
+    }
 
     /// Return a pointer to the cursor of the widget
     Cursor cursor() const { return m_cursor; }
@@ -246,7 +287,10 @@ public:
     virtual bool keyboard_character_event(unsigned int codepoint);
 
     /// Compute the preferred size of the widget
-    virtual Vector2i preferred_size(NVGcontext *ctx) const;
+    Vector2i preferred_size(NVGcontext *ctx) const;
+
+    ///  Indicate that any previously cached preferred size value needs to be recomputed
+    void preferred_size_changed() const { m_preferred_size_cache = Vector2i(-1); }
 
     /// Invoke the associated layout generator to properly place child widgets, if any
     virtual void perform_layout(NVGcontext *ctx);
@@ -255,8 +299,8 @@ public:
     virtual void draw(NVGcontext *ctx);
 
 protected:
-    /// Free all resources used by the widget and any children
-    virtual ~Widget();
+    /// Internal implementation of preferred size computation
+    virtual Vector2i preferred_size_impl(NVGcontext *ctx) const;
 
     /**
      * Convenience definition for subclasses to get the full icon scale for this
@@ -270,12 +314,30 @@ protected:
      */
     float icon_scale() const { return m_theme->m_icon_scale * m_icon_extra_scale; }
 
+private:
+    /**
+     * Convenience function to share logic between both signatures of
+     * ``removeChild``.
+     */
+    void remove_child_helper(const std::vector<Widget *>::iterator& child_it);
+
 protected:
+    /// Non-reference-counted back link to the parent
     Widget *m_parent;
+
     ref<Theme> m_theme;
+
+    /// Layout generator (optional)
     ref<Layout> m_layout;
+
     Vector2i m_pos, m_size, m_fixed_size;
+
+    // Field to cache the preferred size for performance reasons
+    mutable Vector2i m_preferred_size_cache{-1};
+
+    // Child widgets that are layered on top of this widget
     std::vector<Widget *> m_children;
+
     /**
      * Whether or not this Widget is currently visible.  When a Widget is not
      * currently visible, no time is wasted executing its drawing method.

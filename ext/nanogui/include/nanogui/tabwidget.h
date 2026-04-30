@@ -14,8 +14,6 @@
 #pragma once
 
 #include <nanogui/widget.h>
-#include <functional>
-#include <unordered_map>
 
 NAMESPACE_BEGIN(nanogui)
 
@@ -29,22 +27,22 @@ NAMESPACE_BEGIN(nanogui)
 class NANOGUI_EXPORT TabWidgetBase : public Widget {
 public:
     /// Construct a new tab widget
-    TabWidgetBase(Widget *parent, const std::string &font = "sans-bold");
+    TabWidgetBase(Widget *parent, std::string_view font = "sans-bold");
 
     /// Return the total number of tabs
-    int tab_count() const { return (int) m_tab_captions.size(); };
+    int tab_count() const { return (int) m_tab_captions.size(); }
 
     /// Return the ID of the tab at a given index
-    int tab_id(int index) const { return m_tab_ids[index]; };
+    int tab_id(int index) const { return m_tab_ids[index]; }
 
     /// Return the index of the tab with a given ID (or throw an exception)
     int tab_index(int id) const;
 
     /// Inserts a new tab at the specified position and returns its ID.
-    int insert_tab(int index, const std::string &caption);
+    int insert_tab(int index, std::string_view caption);
 
     /// Appends a new tab and returns its ID.
-    int append_tab(const std::string &caption);
+    int append_tab(std::string_view caption);
 
     /// Removes a tab with the specified ID
     virtual void remove_tab(int id);
@@ -60,13 +58,13 @@ public:
     void set_selected_index(int index) { m_active_tab = index; update_visibility(); }
 
     /// Return the caption of the tab with the given ID
-    const std::string& tab_caption(int id) const { return m_tab_captions[tab_index(id)]; };
+    const std::string& tab_caption(int id) const { return m_tab_captions[tab_index(id)]; }
     /// Change the caption of the tab with the given ID
-    void set_tab_caption(int id, const std::string &caption) { m_tab_captions[tab_index(id)] = caption; };
+    void set_tab_caption(int id, std::string_view caption) { m_tab_captions[tab_index(id)] = caption; preferred_size_changed(); }
 
     /// Return whether tabs provide a close button
     bool tabs_closeable() const { return m_tabs_closeable; }
-    void set_tabs_closeable(bool value) { m_tabs_closeable = value; }
+    void set_tabs_closeable(bool value) { m_tabs_closeable = value; preferred_size_changed(); }
 
     /// Return whether tabs can be dragged to different positions
     bool tabs_draggable() const { return m_tabs_draggable; }
@@ -74,7 +72,7 @@ public:
 
     /// Return the padding between the tab widget boundary and child widgets
     int padding() const { return m_padding; }
-    void set_padding(int value) { m_padding = value; }
+    void set_padding(int value) { m_padding = value; preferred_size_changed(); }
 
     /// Set the widget's background color (a global property)
     void set_background_color(const Color &background_color) {
@@ -87,23 +85,22 @@ public:
     }
 
     /// Callback that is used to notify a listener about tab changes (will be called with the tab ID)
-    std::function<void(int)> callback() const { return m_callback; }
+    const std::function<void(int)> &callback() const { return m_callback; }
     /// Set a callback that is used to notify a listener about tab changes (will be called with the tab ID)
     void set_callback(const std::function<void(int)> &callback) { m_callback = callback; }
 
     /// Callback that is used to notify a listener about tab close events (will be called with the tab ID)
-    std::function<void(int)> close_callback() const { return m_close_callback; }
+    const std::function<void(int)> &close_callback() const { return m_close_callback; }
     /// Set a callback that is used to notify a listener about tab close events (will be called with the tab ID)
     void set_close_callback(const std::function<void(int)> &close_callback) { m_close_callback = close_callback; }
 
     /// Callback that is used to notify a listener about popup events (will be called with the tab ID)
-    std::function<Popup *(int, Screen*)> popup_callback() const { return m_popup_callback; }
+    const std::function<Popup *(int, Screen*)> &popup_callback() const { return m_popup_callback; }
     /// Set a callback that is used to notify a listener about popup events (will be called with the tab ID)
     void set_popup_callback(const std::function<Popup *(int, Screen*)> &popup_callback) { m_popup_callback = popup_callback; }
 
     // Widget implementation
     virtual void perform_layout(NVGcontext* ctx) override;
-    virtual Vector2i preferred_size(NVGcontext* ctx) const override;
     virtual void draw(NVGcontext* ctx) override;
     virtual bool mouse_button_event(const Vector2i &p, int button, bool down,
                                     int modifiers) override;
@@ -112,6 +109,7 @@ public:
                                     int modifiers) override;
 
 protected:
+    virtual Vector2i preferred_size_impl(NVGcontext* ctx) const override;
     std::pair<int, bool> tab_at_position(const Vector2i &p,
                                          bool test_vertical = true) const;
     virtual void update_visibility();
@@ -182,13 +180,13 @@ protected:
 class NANOGUI_EXPORT TabWidget : public TabWidgetBase {
 public:
     /// Construct a new tab widget
-    TabWidget(Widget *parent, const std::string &font = "sans-bold");
+    TabWidget(Widget *parent, std::string_view font = "sans-bold");
 
     /// Inserts a new tab at the specified position and returns its ID.
-    int insert_tab(int index, const std::string &caption, Widget *widget);
+    int insert_tab(int index, std::string_view caption, Widget *widget);
 
     /// Appends a new tab and returns its ID.
-    int append_tab(const std::string &caption, Widget *widget);
+    int append_tab(std::string_view caption, Widget *widget);
 
     /// Removes a tab with the specified ID
     virtual void remove_tab(int id) override;
@@ -200,11 +198,11 @@ public:
     void set_remove_children(bool value) { m_remove_children = value; }
 
     virtual void perform_layout(NVGcontext* ctx) override;
-    virtual Vector2i preferred_size(NVGcontext* ctx) const override;
 protected:
+    virtual Vector2i preferred_size_impl(NVGcontext* ctx) const override;
     virtual void update_visibility() override;
 protected:
-    std::unordered_map<int, Widget *> m_widgets;
+    std::vector<std::pair<int, Widget *>> m_widgets;
     bool m_remove_children = true;
 };
 

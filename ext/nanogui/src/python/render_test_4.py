@@ -3,19 +3,19 @@
 import sys
 sys.path.append('python')
 import nanogui
-from nanogui import Shader, Texture, RenderPass, Screen, Matrix4f
+import nanogui as ng
 from nanogui import glfw
 import numpy as np
 
 
-class MyScreen(Screen):
+class MyScreen(ng.Screen):
     def __init__(self):
-        Screen.__init__(self,
+        ng.Screen.__init__(self,
             size=[512, 512],
             caption="Unnamed"
         )
 
-        if nanogui.api == 'opengl':
+        if ng.api == 'opengl':
             vertex_program = '''
                 #version 330
                 in vec3 position;
@@ -38,7 +38,7 @@ class MyScreen(Screen):
                     fragColor = color_frag;
                 }
             '''
-        elif nanogui.api == 'metal':
+        elif ng.api == 'metal':
             vertex_program = '''
                 using namespace metal;
 
@@ -71,29 +71,29 @@ class MyScreen(Screen):
                 }
             '''
 
-        self.color_target = Texture(
+        self.color_target = ng.Texture(
             pixel_format=self.pixel_format(),
             component_format=self.component_format(),
             size=self.framebuffer_size(),
-            flags=Texture.TextureFlags.RenderTarget,
-            samples=8
+            flags=ng.Texture.TextureFlags.RenderTarget,
+            samples=4
         )
 
-        self.depth_target = Texture(
-            pixel_format=Texture.PixelFormat.Depth,
-            component_format=Texture.ComponentFormat.Float32,
+        self.depth_target = ng.Texture(
+            pixel_format=ng.Texture.PixelFormat.Depth,
+            component_format=ng.Texture.ComponentFormat.Float32,
             size=self.framebuffer_size(),
-            flags=Texture.TextureFlags.RenderTarget,
-            samples=8
+            flags=ng.Texture.TextureFlags.RenderTarget,
+            samples=4
         )
 
-        self.render_pass = RenderPass(
+        self.render_pass = ng.RenderPass(
             color_targets=[self.color_target],
             depth_target=self.depth_target,
             blit_target=self
         )
 
-        self.shader = Shader(
+        self.shader = ng.Shader(
             self.render_pass,
             "test_shader",
             vertex_program,
@@ -132,19 +132,19 @@ class MyScreen(Screen):
 
     def draw_contents(self):
         with self.render_pass:
-            view = Matrix4f.look_at(
+            view = ng.Matrix4f.look_at(
                 origin=[0, -2, -10],
                 target=[0, 0, 0],
                 up=[0, 1, 0]
             )
 
-            model = Matrix4f.rotate(
+            model = ng.Matrix4f.rotate(
                 [0, 1, 0],
-                glfw.getTime()
+                glfw.GetTime()
             )
 
             fbsize = self.framebuffer_size()
-            proj = Matrix4f.perspective(
+            proj = ng.Matrix4f.perspective(
                 fov=25 * np.pi / 180,
                 near=0.1,
                 far=20,
@@ -152,9 +152,9 @@ class MyScreen(Screen):
             )
 
             mvp = proj @ view @ model
-            self.shader.set_buffer("mvp", np.float32(mvp).T)
+            self.shader.set_buffer("mvp", mvp.T)
             with self.shader:
-                self.shader.draw_array(Shader.PrimitiveType.Triangle,
+                self.shader.draw_array(ng.Shader.PrimitiveType.Triangle,
                                        0, 36, indexed=True)
 
     def keyboard_event(self, key, scancode, action, modifiers):
@@ -171,9 +171,12 @@ class MyScreen(Screen):
         super(MyScreen, self).resize_event(size)
         return True
 
+def run():
+    ng.init()
+    s = MyScreen()
+    s.set_visible(True)
+    ng.run()
+    ng.shutdown()
 
-nanogui.init()
-s = MyScreen()
-s.set_visible(True)
-nanogui.mainloop(1 / 60.0 * 1000)
-nanogui.shutdown()
+if __name__ == '__main__':
+    run()

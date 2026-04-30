@@ -22,7 +22,7 @@
 
 NAMESPACE_BEGIN(nanogui)
 
-TextBox::TextBox(Widget *parent, const std::string &value)
+TextBox::TextBox(Widget *parent, std::string_view value)
     : Widget(parent),
       m_editable(false),
       m_spinnable(false),
@@ -41,9 +41,12 @@ TextBox::TextBox(Widget *parent, const std::string &value)
       m_mouse_down_pos(Vector2i(-1,-1)),
       m_mouse_drag_pos(Vector2i(-1,-1)),
       m_mouse_down_modifier(0),
+      m_corner_radius(2.5f),
       m_text_offset(0),
-      m_last_click(0) {
-    if (m_theme) m_font_size = m_theme->m_text_box_font_size;
+      m_last_click(0),
+      m_solid_color(Color(0, 0, 0, 0)) {
+    if (m_theme)
+        m_font_size = m_theme->m_text_box_font_size;
     m_icon_extra_scale = .8f;
 }
 
@@ -55,11 +58,14 @@ void TextBox::set_editable(bool editable) {
 void TextBox::set_theme(Theme *theme) {
     Widget::set_theme(theme);
     if (m_theme)
-        m_font_size = m_theme->m_text_box_font_size;
+        set_font_size(m_theme->m_text_box_font_size);
 }
 
-Vector2i TextBox::preferred_size(NVGcontext *ctx) const {
+Vector2i TextBox::preferred_size_impl(NVGcontext *ctx) const {
     Vector2i size(0, font_size() * 1.4f);
+
+    nvgFontFace(ctx, "sans");
+    nvgFontSize(ctx, font_size());
 
     float uw = 0;
     if (m_units_image > 0) {
@@ -77,25 +83,37 @@ Vector2i TextBox::preferred_size(NVGcontext *ctx) const {
 
     float ts = nvgTextBounds(ctx, 0, 0, m_value.c_str(), nullptr, nullptr);
     size[0] = size[1] + ts + uw + sw;
+
     return size;
 }
 
 void TextBox::draw(NVGcontext* ctx) {
     Widget::draw(ctx);
 
-    NVGpaint bg = nvgBoxGradient(ctx,
-        m_pos.x() + 1, m_pos.y() + 1 + 1.0f, m_size.x() - 2, m_size.y() - 2,
-        3, 4, Color(255, 32), Color(32, 32));
-    NVGpaint fg1 = nvgBoxGradient(ctx,
-        m_pos.x() + 1, m_pos.y() + 1 + 1.0f, m_size.x() - 2, m_size.y() - 2,
-        3, 4, Color(150, 32), Color(32, 32));
-    NVGpaint fg2 = nvgBoxGradient(ctx,
-        m_pos.x() + 1, m_pos.y() + 1 + 1.0f, m_size.x() - 2, m_size.y() - 2,
-        3, 4, nvgRGBA(255, 0, 0, 100), nvgRGBA(255, 0, 0, 50));
-
     nvgBeginPath(ctx);
-    nvgRoundedRect(ctx, m_pos.x() + 1, m_pos.y() + 1 + 1.0f, m_size.x() - 2,
-                   m_size.y() - 2, 3);
+
+    NVGpaint bg, fg1, fg2;
+    if (m_solid_color.a() > 0) {
+        bg = fg1 = fg2 = nvgBoxGradient(ctx,
+            m_pos.x(), m_pos.y(), m_size.x(), m_size.y(),
+            3, 4, m_solid_color, m_solid_color);
+
+        nvgRoundedRect(ctx, m_pos.x(), m_pos.y(), m_size.x(),
+                    m_size.y(), m_corner_radius);
+    } else {
+        bg = nvgBoxGradient(ctx,
+            m_pos.x() + 1, m_pos.y() + 1 + 1.0f, m_size.x() - 2, m_size.y() - 2,
+            3, 4, Color(255, 32), Color(32, 32));
+        fg1 = nvgBoxGradient(ctx,
+            m_pos.x() + 1, m_pos.y() + 1 + 1.0f, m_size.x() - 2, m_size.y() - 2,
+            3, 4, Color(150, 32), Color(32, 32));
+        fg2 = nvgBoxGradient(ctx,
+            m_pos.x() + 1, m_pos.y() + 1 + 1.0f, m_size.x() - 2, m_size.y() - 2,
+            3, 4, nvgRGBA(255, 0, 0, 100), nvgRGBA(255, 0, 0, 50));
+
+        nvgRoundedRect(ctx, m_pos.x() + 1, m_pos.y() + 1 + 1.0f, m_size.x() - 2,
+                    m_size.y() - 2, m_corner_radius);
+    }
 
     if (m_editable && focused())
         m_valid_format ? nvgFillPaint(ctx, fg1) : nvgFillPaint(ctx, fg2);
@@ -108,7 +126,7 @@ void TextBox::draw(NVGcontext* ctx) {
 
     nvgBeginPath(ctx);
     nvgRoundedRect(ctx, m_pos.x() + 0.5f, m_pos.y() + 0.5f, m_size.x() - 1,
-                   m_size.y() - 1, 2.5f);
+                   m_size.y() - 1, std::max(m_corner_radius - 0.5f, 0.0f));
     nvgStrokeColor(ctx, Color(0, 48));
     nvgStroke(ctx);
 
@@ -116,7 +134,7 @@ void TextBox::draw(NVGcontext* ctx) {
     nvgFontFace(ctx, "sans");
     Vector2i draw_pos(m_pos.x(), m_pos.y() + m_size.y() * 0.5f + 1);
 
-    float x_spacing = m_size.y() * 0.3f;
+    float x_spacing = m_size.y() * 0.2f;
 
     float unit_width = 0;
 
@@ -402,7 +420,9 @@ bool TextBox::focus_event(bool focused) {
 bool TextBox::keyboard_event(int key, int /* scancode */, int action, int modifiers) {
     if (m_editable && focused()) {
         if (action == GLFW_PRESS || action == GLFW_REPEAT) {
-            if (key == GLFW_KEY_LEFT) {
+            if (key == GLFW_KEY_ESCAPE) {
+                focus_event(false);
+            } else if (key == GLFW_KEY_LEFT) {
                 if (modifiers == GLFW_MOD_SHIFT) {
                     if (m_selection_pos == -1)
                         m_selection_pos = m_cursor_pos;

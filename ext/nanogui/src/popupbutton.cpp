@@ -16,7 +16,7 @@
 
 NAMESPACE_BEGIN(nanogui)
 
-PopupButton::PopupButton(Widget *parent, const std::string &caption, int button_icon)
+PopupButton::PopupButton(Widget *parent, std::string_view caption, int button_icon)
     : Button(parent, caption, button_icon) {
 
     m_chevron_icon = m_theme->m_popup_chevron_right_icon;
@@ -28,10 +28,6 @@ PopupButton::PopupButton(Widget *parent, const std::string &caption, int button_
     m_popup->set_visible(false);
 
     m_icon_extra_scale = 0.8f; // widget override
-}
-
-Vector2i PopupButton::preferred_size(NVGcontext *ctx) const {
-    return Button::preferred_size(ctx) + Vector2i(15, 0);
 }
 
 void PopupButton::draw(NVGcontext* ctx) {

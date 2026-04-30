@@ -15,6 +15,8 @@
 #include <nanogui/theme.h>
 #include <nanogui/opengl.h>
 
+#include <algorithm>
+
 NAMESPACE_BEGIN(nanogui)
 
 ColorWheel::ColorWheel(Widget *parent, const Color& rgb)
@@ -22,7 +24,7 @@ ColorWheel::ColorWheel(Widget *parent, const Color& rgb)
     set_color(rgb);
 }
 
-Vector2i ColorWheel::preferred_size(NVGcontext *) const {
+Vector2i ColorWheel::preferred_size_impl(NVGcontext *) const {
     return { 100, 100 };
 }
 
