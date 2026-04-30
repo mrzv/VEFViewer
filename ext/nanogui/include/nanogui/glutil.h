@@ -622,7 +622,7 @@ struct Arcball {
      *     \ref mSpeedFactor.
      */
     Arcball(float speedFactor = 2.0f)
-        : mActive(false), mLastPos(Vector2i::Zero()), mSize(Vector2i::Zero()),
+        : mActive(false), mLastPos(Vector2i(0)), mSize(Vector2i(0)),
           mQuat(Quaternionf::Identity()),
           mIncr(Quaternionf::Identity()),
           mSpeedFactor(speedFactor) { }
@@ -726,7 +726,7 @@ struct Arcball {
         tx *= invMinDim; ty *= invMinDim;
 
         Vector3f v0(ox, oy, 1.0f), v1(tx, ty, 1.0f);
-        if (v0.squaredNorm() > 1e-4f && v1.squaredNorm() > 1e-4f) {
+        if (squared_norm(v0) > 1e-4f && squared_norm(v1) > 1e-4f) {
             v0.normalize(); v1.normalize();
             Vector3f axis = v0.cross(v1);
             float sa = std::sqrt(axis.dot(axis)),
@@ -767,7 +767,7 @@ struct Arcball {
      * have a callback that created a \ref nanogui::MessageDialog which will now
      * be in focus.
      */
-    void interrupt() { button(Vector2i::Zero(), false); }
+    void interrupt() { button(Vector2i(0), false); }
 
 protected:
     /// Whether or not this Arcball is currently active.
