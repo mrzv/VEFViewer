@@ -25,6 +25,11 @@ extern "C" {
 
 #define NVG_PI 3.14159265358979323846264338327f
 
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable: 4201)  // nonstandard extension used : nameless struct/union
+#endif
+
 #if defined(NVG_SHARED)
 #  if defined(_WIN32)
 #    if defined(NVG_BUILD)
@@ -39,11 +44,6 @@ extern "C" {
 #  endif
 #else
 #    define NVG_EXPORT
-#endif
-
-#ifdef _MSC_VER
-#pragma warning(push)
-#pragma warning(disable: 4201)  // nonstandard extension used : nameless struct/union
 #endif
 
 typedef struct NVGcontext NVGcontext;
@@ -160,6 +160,8 @@ enum NVGimageFlags {
 	NVG_IMAGE_NEAREST			= 1<<5,		// Image interpolation is Nearest instead Linear
 };
 
+extern NVG_EXPORT void nvgSetDevicePixelRatio(NVGcontext *ctx, float devicePixelRatio);
+
 // Begin drawing a new frame
 // Calls to nanovg drawing API should be wrapped in nvgBeginFrame() & nvgEndFrame()
 // nvgBeginFrame() defines the size of the window to render to in relation currently
@@ -255,7 +257,7 @@ extern NVG_EXPORT void nvgReset(NVGcontext* ctx);
 // Current render style can be saved and restored using nvgSave() and nvgRestore().
 
 // Sets whether to draw antialias for nvgStroke() and nvgFill(). It's enabled by default.
-void nvgShapeAntiAlias(NVGcontext* ctx, int enabled);
+extern NVG_EXPORT void nvgShapeAntiAlias(NVGcontext* ctx, int enabled);
 
 // Sets current stroke style to a solid color.
 extern NVG_EXPORT void nvgStrokeColor(NVGcontext* ctx, NVGcolor color);
@@ -414,7 +416,7 @@ extern NVG_EXPORT void nvgDeleteImage(NVGcontext* ctx, int image);
 // of the linear gradient, icol specifies the start color and ocol the end color.
 // The gradient is transformed by the current transform when it is passed to nvgFillPaint() or nvgStrokePaint().
 extern NVG_EXPORT NVGpaint nvgLinearGradient(NVGcontext* ctx, float sx, float sy, float ex, float ey,
-						   NVGcolor icol, NVGcolor ocol);
+											 NVGcolor icol, NVGcolor ocol);
 
 // Creates and returns a box gradient. Box gradient is a feathered rounded rectangle, it is useful for rendering
 // drop shadows or highlights for boxes. Parameters (x,y) define the top-left corner of the rectangle,
@@ -422,19 +424,19 @@ extern NVG_EXPORT NVGpaint nvgLinearGradient(NVGcontext* ctx, float sx, float sy
 // the border of the rectangle is. Parameter icol specifies the inner color and ocol the outer color of the gradient.
 // The gradient is transformed by the current transform when it is passed to nvgFillPaint() or nvgStrokePaint().
 extern NVG_EXPORT NVGpaint nvgBoxGradient(NVGcontext* ctx, float x, float y, float w, float h,
-						float r, float f, NVGcolor icol, NVGcolor ocol);
+										  float r, float f, NVGcolor icol, NVGcolor ocol);
 
 // Creates and returns a radial gradient. Parameters (cx,cy) specify the center, inr and outr specify
 // the inner and outer radius of the gradient, icol specifies the start color and ocol the end color.
 // The gradient is transformed by the current transform when it is passed to nvgFillPaint() or nvgStrokePaint().
 extern NVG_EXPORT NVGpaint nvgRadialGradient(NVGcontext* ctx, float cx, float cy, float inr, float outr,
-						   NVGcolor icol, NVGcolor ocol);
+										     NVGcolor icol, NVGcolor ocol);
 
-// Creates and returns an image patter. Parameters (ox,oy) specify the left-top location of the image pattern,
+// Creates and returns an image pattern. Parameters (ox,oy) specify the left-top location of the image pattern,
 // (ex,ey) the size of one image, angle rotation around the top-left corner, image is handle to the image to render.
 // The gradient is transformed by the current transform when it is passed to nvgFillPaint() or nvgStrokePaint().
 extern NVG_EXPORT NVGpaint nvgImagePattern(NVGcontext* ctx, float ox, float oy, float ex, float ey,
-						 float angle, int image, float alpha);
+										  float angle, int image, float alpha);
 
 //
 // Scissoring
@@ -456,6 +458,11 @@ extern NVG_EXPORT void nvgIntersectScissor(NVGcontext* ctx, float x, float y, fl
 
 // Reset and disables scissoring.
 extern NVG_EXPORT void nvgResetScissor(NVGcontext* ctx);
+
+// Returns the current scissor rectangle in local coordinates.
+// Returns 1 if scissor is set, 0 if no scissor is active.
+// The bounds array should be float[4] and will receive [x, y, w, h].
+extern NVG_EXPORT int nvgCurrentScissor(NVGcontext* ctx, float* bounds);
 
 //
 // Paths
@@ -495,7 +502,7 @@ extern NVG_EXPORT void nvgArcTo(NVGcontext* ctx, float x1, float y1, float x2, f
 // Closes current sub-path with a line segment.
 extern NVG_EXPORT void nvgClosePath(NVGcontext* ctx);
 
-// Sets the current sub-path winding, see NVGwinding and NVGsolidity. 
+// Sets the current sub-path winding, see NVGwinding and NVGsolidity.
 extern NVG_EXPORT void nvgPathWinding(NVGcontext* ctx, int dir);
 
 // Creates new circle arc shaped sub-path. The arc center is at cx,cy, the arc radius is r,
@@ -515,7 +522,7 @@ extern NVG_EXPORT void nvgRoundedRectVarying(NVGcontext* ctx, float x, float y, 
 // Creates new ellipse shaped sub-path.
 extern NVG_EXPORT void nvgEllipse(NVGcontext* ctx, float cx, float cy, float rx, float ry);
 
-// Creates new circle shaped sub-path. 
+// Creates new circle shaped sub-path.
 extern NVG_EXPORT void nvgCircle(NVGcontext* ctx, float cx, float cy, float r);
 
 // Fills the current path with current fill style.
@@ -553,7 +560,7 @@ extern NVG_EXPORT void nvgStroke(NVGcontext* ctx);
 //		const char* txt = "Text me up.";
 //		nvgTextBounds(vg, x,y, txt, NULL, bounds);
 //		nvgBeginPath(vg);
-//		nvgRoundedRect(vg, bounds[0],bounds[1], bounds[2]-bounds[0], bounds[3]-bounds[1]);
+//		nvgRect(vg, bounds[0],bounds[1], bounds[2]-bounds[0], bounds[3]-bounds[1]);
 //		nvgFill(vg);
 //
 // Note: currently only solid color fill is supported for text.
@@ -562,9 +569,15 @@ extern NVG_EXPORT void nvgStroke(NVGcontext* ctx);
 // Returns handle to the font.
 extern NVG_EXPORT int nvgCreateFont(NVGcontext* ctx, const char* name, const char* filename);
 
+// fontIndex specifies which font face to load from a .ttf/.ttc file.
+extern NVG_EXPORT int nvgCreateFontAtIndex(NVGcontext* ctx, const char* name, const char* filename, const int fontIndex);
+
 // Creates font by loading it from the specified memory chunk.
 // Returns handle to the font.
 extern NVG_EXPORT int nvgCreateFontMem(NVGcontext* ctx, const char* name, unsigned char* data, int ndata, int freeData);
+
+// fontIndex specifies which font face to load from a .ttf/.ttc file.
+extern NVG_EXPORT int nvgCreateFontMemAtIndex(NVGcontext* ctx, const char* name, unsigned char* data, int ndata, int freeData, const int fontIndex);
 
 // Finds a loaded font of specified name, and returns handle to it, or -1 if the font is not found.
 extern NVG_EXPORT int nvgFindFont(NVGcontext* ctx, const char* name);
@@ -575,6 +588,12 @@ extern NVG_EXPORT int nvgAddFallbackFontId(NVGcontext* ctx, int baseFont, int fa
 // Adds a fallback font by name.
 extern NVG_EXPORT int nvgAddFallbackFont(NVGcontext* ctx, const char* baseFont, const char* fallbackFont);
 
+// Resets fallback fonts by handle.
+extern NVG_EXPORT void nvgResetFallbackFontsId(NVGcontext* ctx, int baseFont);
+
+// Resets fallback fonts by name.
+extern NVG_EXPORT void nvgResetFallbackFonts(NVGcontext* ctx, const char* baseFont);
+
 // Sets the font size of current text style.
 extern NVG_EXPORT void nvgFontSize(NVGcontext* ctx, float size);
 
@@ -584,7 +603,7 @@ extern NVG_EXPORT void nvgFontBlur(NVGcontext* ctx, float blur);
 // Sets the letter spacing of current text style.
 extern NVG_EXPORT void nvgTextLetterSpacing(NVGcontext* ctx, float spacing);
 
-// Sets the proportional line height of current text style. The line height is specified as multiple of font size. 
+// Sets the proportional line height of current text style. The line height is specified as multiple of font size.
 extern NVG_EXPORT void nvgTextLineHeight(NVGcontext* ctx, float lineHeight);
 
 // Sets the text align of current text style, see NVGalign for options.
@@ -674,19 +693,19 @@ struct NVGparams {
 	void (*renderFlush)(void* uptr);
 	void (*renderFill)(void* uptr, NVGpaint* paint, NVGcompositeOperationState compositeOperation, NVGscissor* scissor, float fringe, const float* bounds, const NVGpath* paths, int npaths);
 	void (*renderStroke)(void* uptr, NVGpaint* paint, NVGcompositeOperationState compositeOperation, NVGscissor* scissor, float fringe, float strokeWidth, const NVGpath* paths, int npaths);
-	void (*renderTriangles)(void* uptr, NVGpaint* paint, NVGcompositeOperationState compositeOperation, NVGscissor* scissor, const NVGvertex* verts, int nverts);
+	void (*renderTriangles)(void* uptr, NVGpaint* paint, NVGcompositeOperationState compositeOperation, NVGscissor* scissor, const NVGvertex* verts, int nverts, float fringe);
 	void (*renderDelete)(void* uptr);
 };
 typedef struct NVGparams NVGparams;
 
 // Constructor and destructor, called by the render back-end.
-extern NVG_EXPORT NVGcontext* nvgCreateInternal(NVGparams* params);
-extern NVG_EXPORT void nvgDeleteInternal(NVGcontext* ctx);
+NVGcontext* nvgCreateInternal(NVGparams* params);
+void nvgDeleteInternal(NVGcontext* ctx);
 
-extern NVG_EXPORT NVGparams* nvgInternalParams(NVGcontext* ctx);
+NVGparams* nvgInternalParams(NVGcontext* ctx);
 
 // Debug function to dump cached path data.
-extern NVG_EXPORT void nvgDebugDumpPathCache(NVGcontext* ctx);
+void nvgDebugDumpPathCache(NVGcontext* ctx);
 
 #ifdef _MSC_VER
 #pragma warning(pop)

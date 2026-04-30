@@ -44,8 +44,9 @@
 #if defined(_MSC_VER)
 #  pragma warning (disable: 4505) // don't warn about dead code in stb_image.h
 #elif defined(__GNUC__)
-#   pragma GCC diagnostic ignored "-Wunused-function"
+#  pragma GCC diagnostic ignored "-Wunused-function"
 #endif
+
 #include <stb_image.h>
 
 using namespace nanogui;
@@ -132,7 +133,7 @@ public:
         });
         b = new Button(tools, "Ask");
         b->set_callback([&] {
-            auto dlg = new MessageDialog(this, MessageDialog::Type::Warning, "Title", "This is a question message", "Yes", "No", true);
+            auto dlg = new MessageDialog(this, MessageDialog::Type::Question, "Title", "This is a question message", "Yes", "No", true);
             dlg->set_callback([](int result) { std::cout << "Dialog result: " << result << std::endl; });
         });
 
@@ -215,13 +216,23 @@ public:
                                        Alignment::Middle, 0, 6));
         b = new Button(tools, "Open");
         b->set_callback([&] {
-            std::cout << "File dialog result: " << file_dialog(
-                    { {"png", "Portable Network Graphics"}, {"txt", "Text file"} }, false) << std::endl;
+            auto result = file_dialog(this, FileDialogType::Open,
+                                      { { "png", "Portable Network Graphics" },
+                                        { "txt", "Text file" } });
+            if (result.size() == 1)
+                std::cout << "File dialog result: " << result[0] << std::endl;
+            else
+                std::cout << "File dialog cancelled." << std::endl;
         });
         b = new Button(tools, "Save");
         b->set_callback([&] {
-            std::cout << "File dialog result: " << file_dialog(
-                    { {"png", "Portable Network Graphics"}, {"txt", "Text file"} }, true) << std::endl;
+            auto result = file_dialog(this, FileDialogType::Save,
+                                      { { "png", "Portable Network Graphics" },
+                                        { "txt", "Text file" } });
+            if (result.size() == 1)
+                std::cout << "File dialog result: " << result[0] << std::endl;
+            else
+                std::cout << "File dialog cancelled." << std::endl;
         });
 
         new Label(window, "Combo box", "sans-bold");
@@ -444,9 +455,9 @@ public:
         /* All NanoGUI widgets are initialized at this point. Now
            create shaders to draw the main window contents.
 
-           NanoGUI comes with a simple wrapper around OpenGL 3, which
-           eliminates most of the tedious and error-prone shader and buffer
-           object management.
+           NanoGUI comes with a simple wrapper around GLES/Metal/OpenGL 3,
+           which eliminates most of the tedious and error-prone shader and
+           buffer object management.
         */
 
         m_render_pass = new RenderPass({ this });
@@ -511,12 +522,12 @@ public:
 #endif
         );
 
-        uint32_t indices[3*2] = {
+        const uint32_t indices[3*2] = {
             0, 1, 2,
             2, 3, 0
         };
 
-        float positions[3*4] = {
+        const float positions[3*4] = {
             -1.f, -1.f, 0.f,
             1.f, -1.f, 0.f,
             1.f, 1.f, 0.f,
@@ -525,7 +536,7 @@ public:
 
         m_shader->set_buffer("indices", VariableType::UInt32, {3*2}, indices);
         m_shader->set_buffer("position", VariableType::Float32, {4, 3}, positions);
-        m_shader->set_uniform("intensity", 0.5f);
+        m_shader->set_uniform("intensity", .5f);
     }
 
     virtual bool keyboard_event(int key, int scancode, int action, int modifiers) {
@@ -561,6 +572,12 @@ public:
         m_shader->end();
 
         m_render_pass->end();
+
+        if (m_frame_index % 60 == 59) {
+            char caption[128];
+            snprintf(caption, 128, "NanoGUI test (%.2f FPS)", 1.f / m_frame_timer.value());
+            set_caption(caption);
+        }
     }
 private:
     ProgressBar *m_progress;
@@ -579,9 +596,8 @@ int main(int /* argc */, char ** /* argv */) {
         /* scoped variables */ {
             ref<ExampleApplication> app = new ExampleApplication();
             app->dec_ref();
-            app->draw_all();
             app->set_visible(true);
-            nanogui::mainloop(1 / 60.f * 1000);
+            nanogui::run(RunMode::VSync);
         }
 
         nanogui::shutdown();

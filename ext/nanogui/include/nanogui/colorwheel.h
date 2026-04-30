@@ -39,7 +39,7 @@ public:
     ColorWheel(Widget *parent, const Color& color = Color(1.0f, 0.0f, 0.0f, 1.0f));
 
     /// The callback to execute when a user changes the ColorWheel value.
-    std::function<void(const Color &)> callback() const                  { return m_callback;     }
+    const std::function<void(const Color &)> &callback() const { return m_callback; }
 
     /// Sets the callback to execute when a user changes the ColorWheel value.
     void set_callback(const std::function<void(const Color &)> &callback) { m_callback = callback; }
@@ -50,8 +50,6 @@ public:
     /// Sets the current Color this ColorWheel has selected.
     void set_color(const Color& color);
 
-    /// The preferred size of this ColorWheel.
-    virtual Vector2i preferred_size(NVGcontext *ctx) const override;
 
     /// Draws the ColorWheel.
     virtual void draw(NVGcontext *ctx) override;
@@ -99,6 +97,9 @@ protected:
 
     /// The current callback to execute when the color value has changed.
     std::function<void(const Color &)> m_callback;
+
+    /// The preferred size of this ColorWheel.
+    virtual Vector2i preferred_size_impl(NVGcontext *ctx) const override;
 };
 
 NAMESPACE_END(nanogui)

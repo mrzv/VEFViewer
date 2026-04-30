@@ -13,8 +13,6 @@
 #pragma once
 
 #include <nanogui/widget.h>
-#include <cstdio>
-#include <sstream>
 
 NAMESPACE_BEGIN(nanogui)
 
@@ -32,10 +30,10 @@ public:
     TextArea(Widget *parent);
 
     /// Set the used font
-    void set_font(const std::string &font) { m_font = font; }
+    void set_font(std::string_view font) { m_font = font; }
 
     /// Return the used font
-    const std::string &font() const { return m_font; }
+    std::string_view font() const { return m_font; }
 
     /// Set the foreground color (applies to all subsequently added text)
     void set_foreground_color(const Color &color) {
@@ -68,7 +66,7 @@ public:
     }
 
     /// Set the amount of padding to add around the text
-    void set_padding(int padding) { m_padding = padding; }
+    void set_padding(int padding) { m_padding = padding; preferred_size_changed(); }
 
     /// Return the amount of padding that is added around the text
     int padding() const { return m_padding; }
@@ -80,11 +78,11 @@ public:
     int is_selectable() const { return m_selectable; }
 
     /// Append text at the end of the widget
-    void append(const std::string &text);
+    void append(std::string_view text);
 
     /// Append a line of text at the bottom
-    void append_line(const std::string &text) {
-        append(text + "\n");
+    void append_line(std::string_view text) {
+        append(std::string(text) + "\n");
     }
 
     /// Clear all current contents
@@ -92,7 +90,6 @@ public:
 
     /* Widget implementation */
     virtual void draw(NVGcontext *ctx) override;
-    virtual Vector2i preferred_size(NVGcontext *ctx) const override;
     virtual bool mouse_button_event(const Vector2i &p, int button, bool down,
                                     int modifiers) override;
     virtual bool mouse_drag_event(const Vector2i &p, const Vector2i &rel, int button,
@@ -100,6 +97,7 @@ public:
     virtual bool keyboard_event(int key, int scancode, int action, int modifiers) override;
 
 protected:
+    virtual Vector2i preferred_size_impl(NVGcontext *ctx) const override;
     Vector2i position_to_block(const Vector2i &pos) const;
     Vector2i block_to_position(const Vector2i &pos) const;
 

@@ -1,6 +1,6 @@
 /*
   This file contains docstrings for use in the Python bindings.
-  Do not edit! They were automatically extracted by pybind11_mkdoc.
+  Do not edit! They were automatically extracted by nanobind_mkdoc.
  */
 
 #define __EXPAND(x)                                      x
@@ -372,6 +372,10 @@ static const char *__doc_nanogui_Button_set_pushed = R"doc(Sets whether or not t
 static const char *__doc_nanogui_Button_set_text_color = R"doc(Sets the text color of the caption of this Button.)doc";
 
 static const char *__doc_nanogui_Button_text_color = R"doc(Returns the text color of the caption of this Button.)doc";
+
+static const char *__doc_nanogui_Button_padding = R"doc(The padding of this Button.)doc";
+
+static const char *__doc_nanogui_Button_set_padding = R"doc(Set the padding of this Button)doc";
 
 static const char *__doc_nanogui_Canvas =
 R"doc(\class GLCanvas canvas.h nanogui/canvas.h
@@ -859,6 +863,20 @@ static const char *__doc_nanogui_Cursor_Hand = R"doc(< The hand cursor.)doc";
 static const char *__doc_nanogui_Cursor_IBeam = R"doc(< The I-beam cursor.)doc";
 
 static const char *__doc_nanogui_Cursor_VResize = R"doc(< The vertical resize cursor.)doc";
+
+static const char *__doc_nanogui_EMA = R"doc(Exponentially weighted moving average accumulator with bias correction)doc";
+
+static const char *__doc_nanogui_EMA_EMA = R"doc(Construct with given weight for old samples (default 0.983 = ~1 second at 60 FPS))doc";
+
+static const char *__doc_nanogui_EMA_put = R"doc(Add a new sample to the accumulator)doc";
+
+static const char *__doc_nanogui_EMA_reset = R"doc(Reset the accumulator to initial state)doc";
+
+static const char *__doc_nanogui_EMA_sample_count = R"doc(Get the number of samples accumulated)doc";
+
+static const char *__doc_nanogui_EMA_value = R"doc(Get the bias-corrected accumulated value)doc";
+
+static const char *__doc_nanogui_EMA_weight = R"doc(Get the current weight)doc";
 
 static const char *__doc_nanogui_FloatBox =
 R"doc(\class FloatBox textbox.h nanogui/textbox.h
@@ -1872,6 +1890,16 @@ static const char *__doc_nanogui_Screen_depth_stencil_texture = R"doc(Return the
 
 static const char *__doc_nanogui_Screen_dispose_window = R"doc()doc";
 
+static const char *__doc_nanogui_Screen_move_window = R"doc(Move window relatively)doc";
+
+static const char *__doc_nanogui_Screen_applies_color_management = R"doc(Does the floatbuffer use linear sRGB instead of regular sRGB?)doc";
+
+static const char *__doc_nanogui_Screen_display_primaries = R"doc()doc";
+
+static const char *__doc_nanogui_Screen_display_transfer_function = R"doc()doc";
+
+static const char *__doc_nanogui_Screen_set_display_color_matrix = R"doc()doc";
+
 static const char *__doc_nanogui_Screen_draw_all =
 R"doc(Redraw the screen if the redraw flag is set
 
@@ -1881,6 +1909,12 @@ finally draw_teardown().
 
 See also:
     redraw)doc";
+
+static const char *__doc_nanogui_Screen_frame_index =
+    "Get the index of the last (or current) frame being rendered";
+
+static const char *__doc_nanogui_Screen_frame_time =
+    "Get a smoothed estimate of the rendering time per frame (second-based)";
 
 static const char *__doc_nanogui_Screen_draw_contents =
 R"doc(Calls clear() and draws the window contents --- put your rendering
@@ -1990,6 +2024,8 @@ static const char *__doc_nanogui_Screen_mouse_button_callback_event = R"doc()doc
 
 static const char *__doc_nanogui_Screen_mouse_pos = R"doc(Return the last observed mouse position value)doc";
 
+static const char *__doc_nanogui_Screen_mouse_motion_event_f = R"doc(Like mouse_motion_event(), but also capture fractional motion)doc";
+
 static const char *__doc_nanogui_Screen_move_window_to_front = R"doc()doc";
 
 static const char *__doc_nanogui_Screen_nvg_context = R"doc(Return a pointer to the underlying NanoVG draw context)doc";
@@ -2013,6 +2049,8 @@ static const char *__doc_nanogui_Screen_resize_callback = R"doc(Set the resize c
 static const char *__doc_nanogui_Screen_resize_callback_event = R"doc()doc";
 
 static const char *__doc_nanogui_Screen_resize_event = R"doc(Window resize event handler)doc";
+
+static const char *__doc_nanogui_Screen_maximize_event = R"doc(Window maximize event handler)doc";
 
 static const char *__doc_nanogui_Screen_scroll_callback_event = R"doc()doc";
 
@@ -3052,6 +3090,8 @@ static const char *__doc_nanogui_VScrollPanel_perform_layout = R"doc()doc";
 
 static const char *__doc_nanogui_VScrollPanel_preferred_size = R"doc()doc";
 
+static const char *__doc_nanogui_VScrollPanel_scroll_absolute = R"doc(Scroll to an absolute pixel position)doc";
+
 static const char *__doc_nanogui_VScrollPanel_scroll =
 R"doc(Return the current scroll amount as a value between 0 and 1. 0 means
 scrolled to the top and 1 to the bottom.)doc";
@@ -3268,6 +3308,8 @@ widgets, if any)doc";
 static const char *__doc_nanogui_Widget_position = R"doc(Return the position relative to the parent widget)doc";
 
 static const char *__doc_nanogui_Widget_preferred_size = R"doc(Compute the preferred size of the widget)doc";
+
+static const char *__doc_nanogui_Widget_preferred_size_changed = R"doc(Indicate that any previously cached preferred size value needs to be recomputed)doc";
 
 static const char *__doc_nanogui_Widget_remove_child = R"doc(Remove a child widget by value)doc";
 
@@ -3555,42 +3597,33 @@ static const char *__doc_nanogui_load_image_directory =
 R"doc(Load a directory of PNG images and upload them to the GPU (suitable
 for use with ImagePanel))doc";
 
-static const char *__doc_nanogui_mainloop =
+static const char *__doc_nanogui_run =
 R"doc(Enter the application main loop
 
 Parameter ``refresh``:
-    NanoGUI issues a redraw call whenever an keyboard/mouse/.. event
-    is received. In the absence of any external events, it enforces a
-    redraw once every ``refresh`` milliseconds. To disable the refresh
-    timer, specify a negative value here.
+    By default, NanoGUI redraws the window contents based on the screen's
+    native refresh rate (e.g., 60FPS). To save power, prefer \ref
+    RunMode::Lazy, which only redraws when processing of keyboard/mouse/..
+    events explicitly *requests* a redraw by returning \c true. A manual
+    redraw can also be triggered using \ref Screen::redraw(). The last
+    option, \ref RunMode::Eager, runs the main loop while merely polling for
+    events, which will use 100% CPU.)doc";
 
-Parameter ``detach``:
-    This parameter only exists in the Python bindings. When the active
-    ``Screen`` instance is provided via the ``detach`` parameter, the
-    ``mainloop()`` function becomes non-blocking and returns
-    immediately (in this case, the main loop runs in parallel on a
-    newly created thread). This feature is convenient for prototyping
-    user interfaces on an interactive Python command prompt. When
-    ``detach != None``, the function returns an opaque handle that
-    will release any resources allocated by the created thread when
-    the handle's ``join()`` method is invoked (or when it is garbage
-    collected).
+static const char *__doc_nanogui_Stopped = "The mainloop is currently stopped";
 
-Remark:
-    Unfortunately, Mac OS X strictly requires all event processing to
-    take place on the application's main thread, which is
-    fundamentally incompatible with this type of approach. Thus,
-    NanoGUI relies on a rather crazy workaround on Mac OS (kudos to
-    Dmitriy Morozov): ``mainloop()`` launches a new thread as before
-    but then uses libcoro to swap the thread execution environment
-    (stack, registers, ..) with the main thread. This means that the
-    main application thread is hijacked and processes events in the
-    main loop to satisfy the requirements on Mac OS, while the thread
-    that actually returns from this function is the newly created one
-    (paradoxical, as that may seem). Deleting or ``join()``ing the
-    returned handle causes application to wait for the termination of
-    the main loop and then swap the two thread environments back into
-    their initial configuration.)doc";
+static const char *__doc_nanogui_RunMode = "The nanogui mainloop can be in the following set of states";
+
+static const char *__doc_nanogui_RunMode_Lazy = "Windows are redrawn lazily as events arrive";
+
+static const char *__doc_nanogui_RunMode_Stopped = "The mainloop is currently stopped";
+
+static const char *__doc_nanogui_RunMode_Eager = "Windows are redrawn as quickly as possible. Will use 100% CPU.";
+
+static const char *__doc_nanogui_RunMode_VSync = "Windows are redrawn based on the screen's refresh rate";
+
+static const char *__doc_nanogui_set_run_mode = "Adjust the application's run mode following a call to \ref run().";
+
+static const char *__doc_nanogui_run_mode = "Query the application's run mode";
 
 static const char *__doc_nanogui_max = R"doc()doc";
 
@@ -3758,6 +3791,81 @@ R"doc(Convert a single UTF32 character code to UTF8.
 
 Parameter ``c``:
     The UTF32 character to be converted.)doc";
+
+static const char *__doc_nanogui_TexturedQuad =
+R"doc(Textured quad
+
+This convenience class implements a shader that renders a textured quad
+on the supported platforms (OpenGL, EGL, Metal))doc";
+
+static const char *__doc_nanogui_TexturedQuad_TexturedQuad =
+R"doc(Initialize the quad renderer
+
+Parameter ``render_pass``:
+    RenderPass object encoding targets to which the quad will be rendered
+
+Parameter ``blend_mode``:
+    Alpha blending mode for rendering)doc";
+
+static const char *__doc_nanogui_TexturedQuad_set_texture =
+R"doc(Set the texture to be rendered on the quad
+
+Parameter ``texture``:
+    The texture to display)doc";
+
+static const char *__doc_nanogui_TexturedQuad_set_mvp =
+R"doc(Set the model-view-projection matrix
+
+Parameter ``mvp``:
+    The transformation matrix)doc";
+
+static const char *__doc_nanogui_TexturedQuad_draw =
+R"doc(Render the quad
+
+This method handles begin(), draw_array(), and end() internally)doc";
+
+static const char *__doc_nanogui_TexturedQuad_set_texture_linear =
+R"doc(Set whether the texture is in linear space
+
+When true, the shader will convert from linear to sRGB space.
+When false, the texture is assumed to already be in sRGB space.
+Default is ``false``.
+
+Parameter ``linear``:
+    True if texture is in linear space, false if in sRGB space)doc";
+
+static const char *__doc_nanogui_TexturedQuad_texture_linear =
+R"doc(Get whether the texture is treated as linear space
+
+Returns:
+    True if texture is treated as linear space)doc";
+
+static const char *__doc_nanogui_TexturedQuad_set_texture_exposure =
+R"doc(Set the exposure multiplier for the texture
+
+This value is multiplied onto the texture color before
+linear-to-sRGB conversion. Default is 1.0.
+
+Parameter ``exposure``:
+    Exposure multiplier (typically 0.0 to 10.0))doc";
+
+static const char *__doc_nanogui_TexturedQuad_texture_exposure =
+R"doc(Get the current exposure multiplier
+
+Returns:
+    Current exposure value)doc";
+
+static const char *__doc_nanogui_FileDialogType = "Selection of file/folder dialog types supported by file_dialog()";
+
+static const char *__doc_nanogui_FileDialogType_Open = "Open a single file";
+
+static const char *__doc_nanogui_FileDialogType_OpenMultiple = "Open multiple files";
+
+static const char *__doc_nanogui_FileDialogType_PickFolder = "Pick a single folder (``filters`` not supported)";
+
+static const char *__doc_nanogui_FileDialogType_PickFolderMultiple = "Pick multiple folders (``filters`` argument must be empty)";
+
+static const char *__doc_nanogui_FileDialogType_Save = "Save a single file";
 
 #if defined(__GNUG__)
 #pragma GCC diagnostic pop

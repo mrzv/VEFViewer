@@ -1,5 +1,6 @@
 #include <nanogui/traits.h>
 
+
 NAMESPACE_BEGIN(nanogui)
 
 size_t type_size(VariableType type) {

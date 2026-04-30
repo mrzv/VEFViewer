@@ -39,8 +39,13 @@ public:
      */
     void set_scroll(float scroll) { m_scroll = scroll; }
 
+    /// Scroll to an absolute pixel position
+    void scroll_absolute(float scroll) {
+        float target = scroll / std::max(m_child_preferred_height + 8.0f - m_size.y(), 1.f);
+        m_scroll = clip(m_scroll + target, 0.f, 1.f);
+    }
+
     virtual void perform_layout(NVGcontext *ctx) override;
-    virtual Vector2i preferred_size(NVGcontext *ctx) const override;
     virtual bool mouse_button_event(const Vector2i &p, int button, bool down,
                                     int modifiers) override;
     virtual bool mouse_drag_event(const Vector2i &p, const Vector2i &rel,
@@ -49,6 +54,7 @@ public:
     virtual void draw(NVGcontext *ctx) override;
 
 protected:
+    virtual Vector2i preferred_size_impl(NVGcontext *ctx) const override;
     int m_child_preferred_height;
     float m_scroll;
     bool m_update_layout;

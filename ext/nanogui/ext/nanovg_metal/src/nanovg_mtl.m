@@ -29,26 +29,21 @@
 #include <stdio.h>
 #include <string.h>
 
-#import <simd/simd.h>
 #import <Metal/Metal.h>
-#include <TargetConditionals.h>
 #import <QuartzCore/QuartzCore.h>
+#import <simd/simd.h>
+#include <TargetConditionals.h>
 
 #include "nanovg.h"
 
-#if TARGET_OS_IOS == 1
-#  include "mnvg_bitcode/ios_1_0.h"
-#  include "mnvg_bitcode/ios_1_1.h"
-#  include "mnvg_bitcode/ios_1_2.h"
-#  include "mnvg_bitcode/ios_2_0.h"
-#  include "mnvg_bitcode/ios_2_1.h"
-#elif TARGET_OS_TV == 1
+#if TARGET_OS_SIMULATOR
+#  include "mnvg_bitcode/simulator.h"
+#elif TARGET_OS_IOS
+#  include "mnvg_bitcode/ios.h"
+#elif TARGET_OS_OSX
+#  include "mnvg_bitcode/macos.h"
+#elif TARGET_OS_TV
 #  include "mnvg_bitcode/tvos.h"
-#elif TARGET_OS_OSX == 1
-#  include "mnvg_bitcode/macos_1_1.h"
-#  include "mnvg_bitcode/macos_1_2.h"
-#  include "mnvg_bitcode/macos_2_0.h"
-#  include "mnvg_bitcode/macos_2_1.h"
 #else
 #  define MNVG_INVALID_TARGET
 #endif
@@ -123,32 +118,33 @@ typedef struct MNVGfragUniforms MNVGfragUniforms;
 }
 @end
 
-@interface MNVGbuffers : NSObject {
- @public
-  id<MTLCommandBuffer> commandBuffer;
-  BOOL isBusy;
-  int image;
-  id<MTLBuffer> viewSizeBuffer;
-  id<MTLTexture> stencilTexture;
-  MNVGcall* calls;
-  int ccalls;
-  int ncalls;
-  id<MTLBuffer> indexBuffer;
-  uint32_t* indexes;
-  int cindexes;
-  int nindexes;
-  id<MTLBuffer> vertBuffer;
-  struct NVGvertex* verts;
-  int cverts;
-  int nverts;
-  id<MTLBuffer> uniformBuffer;
-  unsigned char* uniforms;
-  int cuniforms;
-  int nuniforms;
-}
+@interface MNVGbuffers : NSObject
+
+@property (nonatomic, strong) id<MTLCommandBuffer> commandBuffer;
+@property (nonatomic, assign) BOOL isBusy;
+@property (nonatomic, assign) int image;
+@property (nonatomic, strong) id<MTLBuffer> viewSizeBuffer;
+@property (nonatomic, strong) id<MTLTexture> stencilTexture;
+@property (nonatomic, assign) MNVGcall* calls;
+@property (nonatomic, assign) int ccalls;
+@property (nonatomic, assign) int ncalls;
+@property (nonatomic, strong) id<MTLBuffer> indexBuffer;
+@property (nonatomic, assign) uint32_t* indexes;
+@property (nonatomic, assign) int cindexes;
+@property (nonatomic, assign) int nindexes;
+@property (nonatomic, strong) id<MTLBuffer> vertBuffer;
+@property (nonatomic, assign) struct NVGvertex* verts;
+@property (nonatomic, assign) int cverts;
+@property (nonatomic, assign) int nverts;
+@property (nonatomic, strong) id<MTLBuffer> uniformBuffer;
+@property (nonatomic, assign) unsigned char* uniforms;
+@property (nonatomic, assign) int cuniforms;
+@property (nonatomic, assign) int nuniforms;
+
 @end
 
 @interface MNVGcontext : NSObject
+
 @property (nonatomic, strong) id<MTLCommandQueue> commandQueue;
 @property (nonatomic, strong) CAMetalLayer* metalLayer;
 @property (nonatomic, strong) id <MTLRenderCommandEncoder> renderEncoder;
@@ -240,7 +236,8 @@ typedef struct MNVGfragUniforms MNVGfragUniforms;
               compositeOperation:(NVGcompositeOperationState)compositeOperation
                          scissor:(NVGscissor*)scissor
                            verts:(const NVGvertex*)verts
-                          nverts:(int)nverts;
+                          nverts:(int)nverts
+                          fringe:(float)fringe;
 
 - (int)renderUpdateTextureWithImage:(int)image
                                   x:(int)x
@@ -267,6 +264,12 @@ MNVGframebuffer* s_framebuffer = NULL;
 
 const MTLResourceOptions kMetalBufferOptions = \
     (MTLResourceCPUCacheModeWriteCombined | MTLResourceStorageModeShared);
+
+#if TARGET_OS_SIMULATOR
+const MTLPixelFormat kStencilFormat = MTLPixelFormatDepth32Float_Stencil8;
+#else
+const MTLPixelFormat kStencilFormat = MTLPixelFormatStencil8;
+#endif  // TARGET_OS_SIMULATOR
 
 static BOOL mtlnvg_convertBlendFuncFactor(int factor, MTLBlendFactor* result) {
   if (factor == NVG_ZERO)
@@ -400,13 +403,14 @@ static void mtlnvg__renderStroke(void* uptr, NVGpaint* paint,
 
 static void mtlnvg__renderTriangles(
     void* uptr, NVGpaint* paint, NVGcompositeOperationState compositeOperation,
-    NVGscissor* scissor, const NVGvertex* verts, int nverts) {
+    NVGscissor* scissor, const NVGvertex* verts, int nverts, float fringe) {
   MNVGcontext* mtl = (__bridge MNVGcontext*)uptr;
   [mtl renderTrianglesWithPaint:paint
              compositeOperation:compositeOperation
                         scissor:scissor
                           verts:verts
-                         nverts:nverts];
+                         nverts:nverts
+                         fringe:fringe];
 }
 
 static int mtlnvg__renderUpdateTexture(void* uptr, int image, int x, int y,
@@ -436,13 +440,10 @@ static void mtlnvg__xformToMat3x3(matrix_float3x3* m3, float* t) {
 }
 
 NVGcontext* nvgCreateMTL(void* metalLayer, void *commandQueue, int flags) {
-#if TARGET_OS_SIMULATOR == 1
-  printf("Metal is not supported for iPhone Simulator.\n");
-  return NULL;
-#elif defined(MNVG_INVALID_TARGET)
+#ifdef MNVG_INVALID_TARGET
   printf("Metal is only supported on iOS, macOS, and tvOS.\n");
   return NULL;
-#endif
+#endif  // MNVG_INVALID_TARGET
 
   NVGparams params;
   NVGcontext* ctx = NULL;
@@ -465,11 +466,11 @@ NVGcontext* nvgCreateMTL(void* metalLayer, void *commandQueue, int flags) {
   params.edgeAntiAlias = flags & NVG_ANTIALIAS ? 1 : 0;
 
   mtl.flags = flags;
-#if TARGET_OS_OSX == 1
+#if TARGET_OS_OSX || TARGET_OS_SIMULATOR
   mtl.fragSize = 256;
 #else
   mtl.fragSize = sizeof(MNVGfragUniforms);
-#endif
+#endif  // TARGET_OS_OSX
   mtl.indexSize = 4;  // MTLIndexTypeUInt32
   mtl.metalLayer = (__bridge CAMetalLayer*)metalLayer;
   mtl.commandQueue = (__bridge id<MTLCommandQueue>) commandQueue;
@@ -493,6 +494,11 @@ static void mtlnvg__vset(NVGvertex* vtx, float x, float y, float u, float v) {
 
 void nvgDeleteMTL(NVGcontext* ctx) {
   nvgDeleteInternal(ctx);
+}
+
+void mnvgSetColorTexture(NVGcontext* ctx, void *colorTexture) {
+  MNVGcontext* mtl = (__bridge MNVGcontext*)nvgInternalParams(ctx)->userPtr;
+  mtl.colorTexture = (__bridge id<MTLTexture>) colorTexture;
 }
 
 void mnvgBindFramebuffer(MNVGframebuffer* framebuffer) {
@@ -532,11 +538,6 @@ void mnvgClearWithColor(NVGcontext* ctx, NVGcolor color) {
   mtl.clearBufferOnFlush = YES;
 }
 
-void mnvgSetColorTexture(NVGcontext* ctx, void *colorTexture) {
-  MNVGcontext* mtl = (__bridge MNVGcontext*)nvgInternalParams(ctx)->userPtr;
-  mtl.colorTexture = (__bridge id<MTLTexture>) colorTexture;
-}
-
 int mnvgCreateImageFromHandle(NVGcontext* ctx, void* textureId, int imageFlags) {
   MNVGcontext* mtl = (__bridge MNVGcontext*)nvgInternalParams(ctx)->userPtr;
   MNVGtexture* tex = [mtl allocTexture];
@@ -562,8 +563,8 @@ void* mnvgImageHandle(NVGcontext* ctx, int image) {
 
   // Makes sure the command execution for the image has been done.
   for (MNVGbuffers* buffers in mtl.cbuffers) {
-    if (buffers->isBusy && buffers->image == image && buffers->commandBuffer) {
-      id<MTLCommandBuffer> commandBuffer = buffers->commandBuffer;
+    if (buffers.isBusy && buffers.image == image && buffers.commandBuffer) {
+      id<MTLCommandBuffer> commandBuffer = buffers.commandBuffer;
       [commandBuffer waitUntilCompleted];
       break;
     }
@@ -587,17 +588,57 @@ void mnvgReadPixels(NVGcontext* ctx, int image, int x, int y, int width,
 
   // Makes sure the command execution for the image has been done.
   for (MNVGbuffers* buffers in mtl.cbuffers) {
-    if (buffers->isBusy && buffers->image == image && buffers->commandBuffer) {
-      id<MTLCommandBuffer> commandBuffer = buffers->commandBuffer;
+    if (buffers.isBusy && buffers.image == image && buffers.commandBuffer) {
+      id<MTLCommandBuffer> commandBuffer = buffers.commandBuffer;
       [commandBuffer waitUntilCompleted];
       break;
     }
   }
 
+#if TARGET_OS_SIMULATOR
+  CAMetalLayer* metalLayer = mtl.metalLayer;
+  const NSUInteger kBufferSize = bytesPerRow * height;
+  id<MTLBuffer> buffer = [metalLayer.device
+      newBufferWithLength:kBufferSize
+      options:MTLResourceStorageModeShared];
+
+  id<MTLCommandBuffer> commandBuffer = [mtl.commandQueue commandBuffer];
+  id<MTLBlitCommandEncoder> blitCommandEncoder = [commandBuffer
+      blitCommandEncoder];
+  [blitCommandEncoder copyFromTexture:tex->tex
+      sourceSlice:0
+      sourceLevel:0
+      sourceOrigin:MTLOriginMake(x, y, 0)
+      sourceSize:MTLSizeMake(width, height, 1)
+      toBuffer:buffer
+      destinationOffset:0
+      destinationBytesPerRow:bytesPerRow
+      destinationBytesPerImage:kBufferSize];
+
+  [blitCommandEncoder endEncoding];
+  [commandBuffer commit];
+  [commandBuffer waitUntilCompleted];
+  memcpy(data, [buffer contents], kBufferSize);
+#else
   [tex->tex getBytes:data
          bytesPerRow:bytesPerRow
           fromRegion:MTLRegionMake2D(x, y, width, height)
          mipmapLevel:0];
+#endif  // TARGET_OS_SIMULATOR
+}
+
+enum MNVGTarget mnvgTarget() {
+#if TARGET_OS_SIMULATOR
+  return MNVG_SIMULATOR;
+#elif TARGET_OS_IOS
+  return MNVG_IOS;
+#elif TARGET_OS_OSX
+  return MNVG_MACOS;
+#elif TARGET_OS_TV
+  return MNVG_TVOS;
+#else
+  return MNVG_UNKNOWN;
+#endif
 }
 
 @implementation MNVGbuffers
@@ -607,59 +648,59 @@ void mnvgReadPixels(NVGcontext* ctx, int image, int x, int y, int width,
 
 - (MNVGcall*)allocCall {
   MNVGcall* ret = NULL;
-  if (_buffers->ncalls + 1 > _buffers->ccalls) {
+  if (_buffers.ncalls + 1 > _buffers.ccalls) {
     MNVGcall* calls;
-    int ccalls = mtlnvg__maxi(_buffers->ncalls + 1, 128) + _buffers->ccalls / 2;
-    calls = (MNVGcall*)realloc(_buffers->calls, sizeof(MNVGcall) * ccalls);
+    int ccalls = mtlnvg__maxi(_buffers.ncalls + 1, 128) + _buffers.ccalls / 2;
+    calls = (MNVGcall*)realloc(_buffers.calls, sizeof(MNVGcall) * ccalls);
     if (calls == NULL) return NULL;
-    _buffers->calls = calls;
-    _buffers->ccalls = ccalls;
+    _buffers.calls = calls;
+    _buffers.ccalls = ccalls;
   }
-  ret = &_buffers->calls[_buffers->ncalls++];
+  ret = &_buffers.calls[_buffers.ncalls++];
   memset(ret, 0, sizeof(MNVGcall));
   return ret;
 }
 
 - (int)allocFragUniforms:(int)n {
   int ret = 0;
-  if (_buffers->nuniforms + n > _buffers->cuniforms) {
-    int cuniforms = mtlnvg__maxi(_buffers->nuniforms + n, 128) \
-                    + _buffers->cuniforms / 2;
+  if (_buffers.nuniforms + n > _buffers.cuniforms) {
+    int cuniforms = mtlnvg__maxi(_buffers.nuniforms + n, 128) \
+                    + _buffers.cuniforms / 2;
     id<MTLBuffer> buffer = [_metalLayer.device
         newBufferWithLength:(_fragSize * cuniforms)
         options:kMetalBufferOptions];
     unsigned char* uniforms = [buffer contents];
-    if (_buffers->uniformBuffer != nil) {
-      memcpy(uniforms, _buffers->uniforms,
-             _fragSize * _buffers->nuniforms);
+    if (_buffers.uniformBuffer != nil) {
+      memcpy(uniforms, _buffers.uniforms,
+             _fragSize * _buffers.nuniforms);
     }
-    _buffers->uniformBuffer = buffer;
-    _buffers->uniforms = uniforms;
-    _buffers->cuniforms = cuniforms;
+    _buffers.uniformBuffer = buffer;
+    _buffers.uniforms = uniforms;
+    _buffers.cuniforms = cuniforms;
   }
-  ret = _buffers->nuniforms * _fragSize;
-  _buffers->nuniforms += n;
+  ret = _buffers.nuniforms * _fragSize;
+  _buffers.nuniforms += n;
   return ret;
 }
 
 - (int)allocIndexes:(int)n {
   int ret = 0;
-  if (_buffers->nindexes + n > _buffers->cindexes) {
-    int cindexes = mtlnvg__maxi(_buffers->nindexes + n, 4096) \
-                   + _buffers->cindexes / 2;
+  if (_buffers.nindexes + n > _buffers.cindexes) {
+    int cindexes = mtlnvg__maxi(_buffers.nindexes + n, 4096) \
+                   + _buffers.cindexes / 2;
     id<MTLBuffer> buffer = [_metalLayer.device
         newBufferWithLength:(_indexSize * cindexes)
         options:kMetalBufferOptions];
     uint32_t* indexes = [buffer contents];
-    if (_buffers->indexBuffer != nil) {
-      memcpy(indexes, _buffers->indexes, _indexSize * _buffers->nindexes);
+    if (_buffers.indexBuffer != nil) {
+      memcpy(indexes, _buffers.indexes, _indexSize * _buffers.nindexes);
     }
-    _buffers->indexBuffer = buffer;
-    _buffers->indexes = indexes;
-    _buffers->cindexes = cindexes;
+    _buffers.indexBuffer = buffer;
+    _buffers.indexes = indexes;
+    _buffers.cindexes = cindexes;
   }
-  ret = _buffers->nindexes;
-  _buffers->nindexes += n;
+  ret = _buffers.nindexes;
+  _buffers.nindexes += n;
   return ret;
 }
 
@@ -682,22 +723,21 @@ void mnvgReadPixels(NVGcontext* ctx, int image, int x, int y, int width,
 
 - (int)allocVerts:(int)n {
   int ret = 0;
-  if (_buffers->nverts + n > _buffers->cverts) {
-    int cverts = mtlnvg__maxi(_buffers->nverts + n, 4096)
-                 + _buffers->cverts / 2;
+  if (_buffers.nverts + n > _buffers.cverts) {
+    int cverts = mtlnvg__maxi(_buffers.nverts + n, 4096) + _buffers.cverts / 2;
     id<MTLBuffer> buffer = [_metalLayer.device
         newBufferWithLength:(sizeof(NVGvertex) * cverts)
         options:kMetalBufferOptions];
     NVGvertex* verts = [buffer contents];
-    if (_buffers->vertBuffer != nil) {
-      memcpy(verts, _buffers->verts, sizeof(NVGvertex) * _buffers->nverts);
+    if (_buffers.vertBuffer != nil) {
+      memcpy(verts, _buffers.verts, sizeof(NVGvertex) * _buffers.nverts);
     }
-    _buffers->vertBuffer = buffer;
-    _buffers->verts = verts;
-    _buffers->cverts = cverts;
+    _buffers.vertBuffer = buffer;
+    _buffers.verts = verts;
+    _buffers.cverts = cverts;
   }
-  ret = _buffers->nverts;
-  _buffers->nverts += n;
+  ret = _buffers.nverts;
+  _buffers.nverts += n;
   return ret;
 }
 
@@ -799,7 +839,7 @@ void mnvgReadPixels(NVGcontext* ctx, int image, int x, int y, int width,
     [_renderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle
                                indexCount:call->indexCount
                                 indexType:MTLIndexTypeUInt32
-                              indexBuffer:_buffers->indexBuffer
+                              indexBuffer:_buffers.indexBuffer
                         indexBufferOffset:kIndexBufferOffset];
   }
 
@@ -821,7 +861,7 @@ void mnvgReadPixels(NVGcontext* ctx, int image, int x, int y, int width,
     [_renderEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle
                                indexCount:call->indexCount
                                 indexType:MTLIndexTypeUInt32
-                              indexBuffer:_buffers->indexBuffer
+                              indexBuffer:_buffers.indexBuffer
                         indexBufferOffset:kIndexBufferOffset];
   }
 
@@ -855,24 +895,27 @@ void mnvgReadPixels(NVGcontext* ctx, int image, int x, int y, int width,
 }
 
 - (MNVGfragUniforms*)fragUniformAtIndex:(int)index {
-  return (MNVGfragUniforms*)&_buffers->uniforms[index];
+  return (MNVGfragUniforms*)&_buffers.uniforms[index];
 }
 
 - (void)renderCancel {
-  _buffers->image = 0;
-  _buffers->isBusy = NO;
-  _buffers->nindexes = 0;
-  _buffers->nverts = 0;
-  _buffers->ncalls = 0;
-  _buffers->nuniforms = 0;
+  _buffers.image = 0;
+  _buffers.isBusy = NO;
+  _buffers.nindexes = 0;
+  _buffers.nverts = 0;
+  _buffers.ncalls = 0;
+  _buffers.nuniforms = 0;
   dispatch_semaphore_signal(_semaphore);
 }
 
 - (id<MTLRenderCommandEncoder>)renderCommandEncoderWithColorTexture:
     (id<MTLTexture>)colorTexture {
-  id<MTLCommandBuffer> commandBuffer = _buffers->commandBuffer;
   MTLRenderPassDescriptor *descriptor = \
       [MTLRenderPassDescriptor renderPassDescriptor];
+  if (descriptor == nil) {
+    return nil;
+  }
+
   descriptor.colorAttachments[0].clearColor = _clearColor;
   descriptor.colorAttachments[0].loadAction = \
       _clearBufferOnFlush ? MTLLoadActionClear : MTLLoadActionLoad;
@@ -883,8 +926,9 @@ void mnvgReadPixels(NVGcontext* ctx, int image, int x, int y, int width,
   descriptor.stencilAttachment.clearStencil = 0;
   descriptor.stencilAttachment.loadAction = MTLLoadActionClear;
   descriptor.stencilAttachment.storeAction = MTLStoreActionDontCare;
-  descriptor.stencilAttachment.texture = _buffers->stencilTexture;
+  descriptor.stencilAttachment.texture = _buffers.stencilTexture;
 
+  id<MTLCommandBuffer> commandBuffer = _buffers.commandBuffer;
   id<MTLRenderCommandEncoder> encoder = [commandBuffer
       renderCommandEncoderWithDescriptor:descriptor];
 
@@ -894,15 +938,15 @@ void mnvgReadPixels(NVGcontext* ctx, int image, int x, int y, int width,
   [encoder setViewport:(MTLViewport)
       {0.0, 0.0, _viewPortSize.x, _viewPortSize.y, 0.0, 1.0}];
 
-  [encoder setVertexBuffer:_buffers->vertBuffer
+  [encoder setVertexBuffer:_buffers.vertBuffer
                     offset:0
                    atIndex:MNVG_VERTEX_INPUT_INDEX_VERTICES];
 
-  [encoder setVertexBuffer:_buffers->viewSizeBuffer
+  [encoder setVertexBuffer:_buffers.viewSizeBuffer
                    offset:0
                   atIndex:MNVG_VERTEX_INPUT_INDEX_VIEW_SIZE];
 
-  [encoder setFragmentBuffer:_buffers->uniformBuffer offset:0 atIndex:0];
+  [encoder setFragmentBuffer:_buffers.uniformBuffer offset:0 atIndex:0];
   return encoder;
 }
 
@@ -911,9 +955,9 @@ void mnvgReadPixels(NVGcontext* ctx, int image, int x, int y, int width,
     id<MTLDevice> device = MTLCreateSystemDefaultDevice();
     _metalLayer.device = device;
   }
-#if TARGET_OS_OSX == 1
+#if TARGET_OS_OSX
   _metalLayer.opaque = NO;
-#endif
+#endif  // TARGET_OS_OSX
 
   // Loads shaders from pre-compiled metal library..
   NSError* error;
@@ -926,53 +970,28 @@ void mnvgReadPixels(NVGcontext* ctx, int image, int x, int y, int width,
   bool creates_pseudo_texture = false;
   unsigned char* metal_library_bitcode;
   unsigned int metal_library_bitcode_len;
-  NSOperatingSystemVersion os_version = [[NSProcessInfo processInfo]
-      operatingSystemVersion];
-#if TARGET_OS_IOS == 1
-  if (os_version.majorVersion < 8) {
-    return 0;
-  } else if (os_version.majorVersion == 8) {
+#if TARGET_OS_SIMULATOR
+  metal_library_bitcode = mnvg_bitcode_simulator;
+  metal_library_bitcode_len = mnvg_bitcode_simulator_len;
+#elif TARGET_OS_IOS
+  if (@available(iOS 10, *)) {
+  } else if (@available(iOS 8, *)) {
     creates_pseudo_texture = true;
-    metal_library_bitcode = mnvg_bitcode_ios_1_0;
-    metal_library_bitcode_len = mnvg_bitcode_ios_1_0_len;
-  } else if (os_version.majorVersion == 9) {
-    creates_pseudo_texture = true;
-    metal_library_bitcode = mnvg_bitcode_ios_1_1;
-    metal_library_bitcode_len = mnvg_bitcode_ios_1_1_len;
-  } else if (os_version.majorVersion == 10) {
-    metal_library_bitcode = mnvg_bitcode_ios_1_2;
-    metal_library_bitcode_len = mnvg_bitcode_ios_1_2_len;
-  } else if (os_version.majorVersion == 11) {
-    metal_library_bitcode = mnvg_bitcode_ios_2_0;
-    metal_library_bitcode_len = mnvg_bitcode_ios_2_0_len;
   } else {
-    metal_library_bitcode = mnvg_bitcode_ios_2_1;
-    metal_library_bitcode_len = mnvg_bitcode_ios_2_1_len;
+    return 0;
   }
-#elif TARGET_OS_TV == 1
+  metal_library_bitcode = mnvg_bitcode_ios;
+  metal_library_bitcode_len = mnvg_bitcode_ios_len;
+#elif TARGET_OS_OSX
+  if (@available(macOS 10.11, *)) {
+    metal_library_bitcode = mnvg_bitcode_macos;
+    metal_library_bitcode_len = mnvg_bitcode_macos_len;
+  } else {
+    return 0;
+  }
+#elif TARGET_OS_TV
   metal_library_bitcode = mnvg_bitcode_tvos;
   metal_library_bitcode_len = mnvg_bitcode_tvos_len;
-#elif TARGET_OS_OSX == 1
-  if (os_version.majorVersion < 10) {
-    return 0;
-  }
-  if (os_version.majorVersion == 10 && os_version.minorVersion < 11) {
-    return 0;
-  }
-  if (os_version.minorVersion == 11) {
-    metal_library_bitcode = mnvg_bitcode_macos_1_1;
-    metal_library_bitcode_len = mnvg_bitcode_macos_1_1_len;
-  } else if (os_version.minorVersion == 12) {
-    metal_library_bitcode = mnvg_bitcode_macos_1_2;
-    metal_library_bitcode_len = mnvg_bitcode_macos_1_2_len;
-  } else if (os_version.minorVersion == 13) {
-    metal_library_bitcode = mnvg_bitcode_macos_2_0;
-    metal_library_bitcode_len = mnvg_bitcode_macos_2_0_len;
-  } else {
-    metal_library_bitcode = mnvg_bitcode_macos_2_1;
-    metal_library_bitcode_len = mnvg_bitcode_macos_2_1_len;
-  }
-  creates_pseudo_texture = true;
 #endif
 
   dispatch_data_t data = dispatch_data_create(metal_library_bitcode,
@@ -1160,6 +1179,9 @@ void mnvgReadPixels(NVGcontext* ctx, int image, int x, int y, int width,
   textureDescriptor.usage = MTLTextureUsageShaderRead
                             | MTLTextureUsageRenderTarget
                             | MTLTextureUsageShaderWrite;
+#if TARGET_OS_SIMULATOR
+  textureDescriptor.storageMode = MTLStorageModePrivate;
+#endif  // TARGET_OS_SIMULATOR
   tex->tex = [_metalLayer.device newTextureWithDescriptor:textureDescriptor];
 
   if (data != NULL) {
@@ -1170,10 +1192,35 @@ void mnvgReadPixels(NVGcontext* ctx, int image, int x, int y, int width,
       bytesPerRow = width;
     }
 
-    [tex->tex replaceRegion:MTLRegionMake2D(0, 0, width, height)
-                mipmapLevel:0
-                  withBytes:data
-                bytesPerRow:bytesPerRow];
+    if (textureDescriptor.storageMode == MTLStorageModePrivate) {
+      const NSUInteger kBufferSize = bytesPerRow * height;
+      id<MTLBuffer> buffer = [_metalLayer.device
+          newBufferWithLength:kBufferSize
+          options:MTLResourceStorageModeShared];
+      memcpy([buffer contents], data, kBufferSize);
+
+      id<MTLCommandBuffer> commandBuffer = [_commandQueue commandBuffer];
+      id<MTLBlitCommandEncoder> blitCommandEncoder = [commandBuffer
+          blitCommandEncoder];
+      [blitCommandEncoder copyFromBuffer:buffer
+          sourceOffset:0
+          sourceBytesPerRow:bytesPerRow
+          sourceBytesPerImage:kBufferSize
+          sourceSize:MTLSizeMake(width, height, 1)
+          toTexture:tex->tex
+          destinationSlice:0
+          destinationLevel:0
+          destinationOrigin:MTLOriginMake(0, 0, 0)];
+
+      [blitCommandEncoder endEncoding];
+      [commandBuffer commit];
+      [commandBuffer waitUntilCompleted];
+    } else {
+      [tex->tex replaceRegion:MTLRegionMake2D(0, 0, width, height)
+                  mipmapLevel:0
+                    withBytes:data
+                  bytesPerRow:bytesPerRow];
+    }
 
     if (imageFlags & NVG_IMAGE_GENERATE_MIPMAPS) {
       id<MTLCommandBuffer> commandBuffer = [_commandQueue commandBuffer];
@@ -1218,13 +1265,13 @@ void mnvgReadPixels(NVGcontext* ctx, int image, int x, int y, int width,
 
 - (void)renderDelete {
   for (MNVGbuffers* buffers in _cbuffers) {
-    buffers->commandBuffer = nil;
-    buffers->viewSizeBuffer = nil;
-    buffers->stencilTexture = nil;
-    buffers->indexBuffer = nil;
-    buffers->vertBuffer = nil;
-    buffers->uniformBuffer = nil;
-    free(buffers->calls);
+    buffers.commandBuffer = nil;
+    buffers.viewSizeBuffer = nil;
+    buffers.stencilTexture = nil;
+    buffers.indexBuffer = nil;
+    buffers.vertBuffer = nil;
+    buffers.uniformBuffer = nil;
+    free(buffers.calls);
   }
 
   for (MNVGtexture* texture in _textures) {
@@ -1303,17 +1350,17 @@ void mnvgReadPixels(NVGcontext* ctx, int image, int x, int y, int width,
   if (indexOffset == -1) goto error;
   call->indexOffset = indexOffset;
   call->indexCount = indexCount;
-  uint32_t* index = &_buffers->indexes[indexOffset];
+  uint32_t* index = &_buffers.indexes[indexOffset];
 
   int strokeVertOffset = vertOffset + (maxverts - strokeCount);
   call->strokeOffset = strokeVertOffset + 1;
   call->strokeCount = strokeCount - 2;
-  NVGvertex* strokeVert = _buffers->verts + strokeVertOffset;
+  NVGvertex* strokeVert = _buffers.verts + strokeVertOffset;
 
   NVGpath* path = (NVGpath*)&paths[0];
   for (int i = npaths; i--; ++path) {
     if (path->nfill > 2) {
-      memcpy(&_buffers->verts[vertOffset], path->fill,
+      memcpy(&_buffers.verts[vertOffset], path->fill,
              sizeof(NVGvertex) * path->nfill);
 
       int hubVertOffset = vertOffset++;
@@ -1338,7 +1385,7 @@ void mnvgReadPixels(NVGcontext* ctx, int image, int x, int y, int width,
   if (call->type == MNVG_FILL) {
     // Quad
     call->triangleOffset = vertOffset;
-    quad = &_buffers->verts[call->triangleOffset];
+    quad = &_buffers.verts[call->triangleOffset];
     mtlnvg__vset(&quad[0], bounds[2], bounds[3], 0.5f, 1.0f);
     mtlnvg__vset(&quad[1], bounds[2], bounds[1], 0.5f, 1.0f);
     mtlnvg__vset(&quad[2], bounds[0], bounds[3], 0.5f, 1.0f);
@@ -1359,7 +1406,7 @@ void mnvgReadPixels(NVGcontext* ctx, int image, int x, int y, int width,
 error:
   // We get here if call alloc was ok, but something else is not.
   // Roll back the last call to prevent drawing it.
-  if (_buffers->ncalls > 0) _buffers->ncalls--;
+  if (_buffers.ncalls > 0) _buffers.ncalls--;
 }
 
 - (void)renderFlush {
@@ -1373,25 +1420,25 @@ error:
   id<MTLTexture> colorTexture = _colorTexture;
   vector_uint2 textureSize;
 
-  _buffers->commandBuffer = commandBuffer;
+  _buffers.commandBuffer = commandBuffer;
   __block MNVGbuffers* buffers = _buffers;
   [commandBuffer enqueue];
   [commandBuffer addCompletedHandler:^(id<MTLCommandBuffer> buffer) {
-      buffers->isBusy = NO;
-      buffers->commandBuffer = nil;
-      buffers->image = 0;
-      buffers->nindexes = 0;
-      buffers->nverts = 0;
-      buffers->ncalls = 0;
-      buffers->nuniforms = 0;
-      dispatch_semaphore_signal(_semaphore);
+      buffers.isBusy = NO;
+      buffers.commandBuffer = nil;
+      buffers.image = 0;
+      buffers.nindexes = 0;
+      buffers.nverts = 0;
+      buffers.ncalls = 0;
+      buffers.nuniforms = 0;
+      dispatch_semaphore_signal(self.semaphore);
   }];
 
   if (s_framebuffer == NULL ||
       nvgInternalParams(s_framebuffer->ctx)->userPtr != (__bridge void*)self) {
     textureSize = _viewPortSize;
   } else {  // renders in framebuffer
-    buffers->image = s_framebuffer->image;
+    buffers.image = s_framebuffer->image;
     MNVGtexture* tex = [self findTexture:s_framebuffer->image];
     colorTexture = tex->tex;
     textureSize = (vector_uint2){(uint)colorTexture.width,
@@ -1401,13 +1448,16 @@ error:
   [self updateStencilTextureToSize:&textureSize];
 
   id<CAMetalDrawable> drawable = nil;
-  if (colorTexture == nil)
+  if (colorTexture == nil) {
     drawable = _metalLayer.nextDrawable;
-  if (colorTexture == nil && drawable != nil)
     colorTexture = drawable.texture;
+  }
   _renderEncoder = [self renderCommandEncoderWithColorTexture:colorTexture];
-  MNVGcall* call = &buffers->calls[0];
-  for (int i = buffers->ncalls; i--; ++call) {
+  if (_renderEncoder == nil) {
+    return;
+  }
+  MNVGcall* call = &buffers.calls[0];
+  for (int i = buffers.ncalls; i--; ++call) {
     MNVGblend* blend = &call->blendFunc;
     [self updateRenderPipelineStatesForBlend:blend
                                  pixelFormat:colorTexture.pixelFormat];
@@ -1424,21 +1474,27 @@ error:
 
   [_renderEncoder endEncoding];
   _renderEncoder = nil;
-  if (drawable) {
-    [_buffers->commandBuffer presentDrawable:drawable];
+
+  if (drawable && !_metalLayer.presentsWithTransaction) {
+    [_buffers.commandBuffer presentDrawable:drawable];
   }
 
-#if TARGET_OS_OSX == 1
+#if TARGET_OS_OSX
   // Makes mnvgReadPixels() work as expected on Mac.
   if (s_framebuffer != NULL) {
-    id<MTLBlitCommandEncoder> blitCommandEncoder = [_buffers->commandBuffer
+    id<MTLBlitCommandEncoder> blitCommandEncoder = [_buffers.commandBuffer
         blitCommandEncoder];
     [blitCommandEncoder synchronizeResource:colorTexture];
     [blitCommandEncoder endEncoding];
   }
-#endif
+#endif  // TARGET_OS_OSX
 
-  [_buffers->commandBuffer commit];
+  [_buffers.commandBuffer commit];
+
+  if (drawable && _metalLayer.presentsWithTransaction) {
+    [_buffers.commandBuffer waitUntilScheduled];
+    [drawable present];
+  }
 }
 
 - (int)renderGetTextureSizeForImage:(int)image
@@ -1474,7 +1530,7 @@ error:
 
   call->strokeOffset = offset + 1;
   call->strokeCount = strokeCount - 2;
-  NVGvertex* strokeVert = _buffers->verts + offset;
+  NVGvertex* strokeVert = _buffers.verts + offset;
 
   NVGpath* path = (NVGpath*)&paths[0];
   for (int i = npaths; i--; ++path) {
@@ -1523,14 +1579,15 @@ error:
 error:
   // We get here if call alloc was ok, but something else is not.
   // Roll back the last call to prevent drawing it.
-  if (_buffers->ncalls > 0) _buffers->ncalls--;
+  if (_buffers.ncalls > 0) _buffers.ncalls--;
 }
 
 - (void)renderTrianglesWithPaint:(NVGpaint*) paint
               compositeOperation:(NVGcompositeOperationState)compositeOperation
                          scissor:(NVGscissor*)scissor
                            verts:(const NVGvertex*)verts
-                          nverts:(int)nverts {
+                          nverts:(int)nverts
+                          fringe:(float)fringe {
   MNVGcall* call = [self allocCall];
   MNVGfragUniforms* frag;
 
@@ -1545,7 +1602,7 @@ error:
   if (call->triangleOffset == -1) goto error;
   call->triangleCount = nverts;
 
-  memcpy(&_buffers->verts[call->triangleOffset], verts,
+  memcpy(&_buffers.verts[call->triangleOffset], verts,
          sizeof(NVGvertex) * nverts);
 
   // Fill shader
@@ -1556,7 +1613,7 @@ error:
                       paint:paint
                     scissor:scissor
                       width:1.0f
-                     fringe:1.0f
+                     fringe:fringe
                   strokeThr:-1.0f];
   frag->type = MNVG_SHADER_IMG;
 
@@ -1565,7 +1622,7 @@ error:
 error:
   // We get here if call alloc was ok, but something else is not.
   // Roll back the last call to prevent drawing it.
-  if (_buffers->ncalls > 0) _buffers->ncalls--;
+  if (_buffers.ncalls > 0) _buffers.ncalls--;
 }
 
 - (int)renderUpdateTextureWithImage:(int)image
@@ -1577,7 +1634,6 @@ error:
   MNVGtexture* tex = [self findTexture:image];
 
   if (tex == nil) return 0;
-  id<MTLTexture> texture = tex->tex;
 
   unsigned char* bytes;
   NSUInteger bytesPerRow;
@@ -1588,10 +1644,37 @@ error:
     bytesPerRow = tex->tex.width;
     bytes = (unsigned char*)data + y * bytesPerRow + x;
   }
+
+#if TARGET_OS_SIMULATOR
+  const NSUInteger kBufferSize = bytesPerRow * height;
+  id<MTLBuffer> buffer = [_metalLayer.device
+      newBufferWithLength:kBufferSize
+      options:MTLResourceStorageModeShared];
+  memcpy([buffer contents], bytes, kBufferSize);
+
+  id<MTLCommandBuffer> commandBuffer = [_commandQueue commandBuffer];
+  id<MTLBlitCommandEncoder> blitCommandEncoder = [commandBuffer
+      blitCommandEncoder];
+  [blitCommandEncoder copyFromBuffer:buffer
+      sourceOffset:0
+      sourceBytesPerRow:bytesPerRow
+      sourceBytesPerImage:kBufferSize
+      sourceSize:MTLSizeMake(width, height, 1)
+      toTexture:tex->tex
+      destinationSlice:0
+      destinationLevel:0
+      destinationOrigin:MTLOriginMake(x, y, 0)];
+
+  [blitCommandEncoder endEncoding];
+  [commandBuffer commit];
+  [commandBuffer waitUntilCompleted];
+#else
+  id<MTLTexture> texture = tex->tex;
   [texture replaceRegion:MTLRegionMake2D(x, y, width, height)
              mipmapLevel:0
                withBytes:bytes
              bytesPerRow:bytesPerRow];
+#endif
 
   return 1;
 }
@@ -1604,20 +1687,20 @@ error:
 
   dispatch_semaphore_wait(_semaphore, DISPATCH_TIME_FOREVER);
   for (MNVGbuffers* buffers in _cbuffers) {
-    if (!buffers->isBusy) {
-      buffers->isBusy = YES;
+    if (!buffers.isBusy) {
+      buffers.isBusy = YES;
       _buffers = buffers;
       break;
     }
   }
 
   // Initializes view size buffer for vertex function.
-  if (_buffers->viewSizeBuffer == nil) {
-    _buffers->viewSizeBuffer = [_metalLayer.device
+  if (_buffers.viewSizeBuffer == nil) {
+    _buffers.viewSizeBuffer = [_metalLayer.device
         newBufferWithLength:sizeof(vector_float2)
         options:kMetalBufferOptions];
   }
-  float* viewSize = (float*)[_buffers->viewSizeBuffer contents];
+  float* viewSize = (float*)[_buffers.viewSizeBuffer contents];
   viewSize[0] = width;
   viewSize[1] = height;
 }
@@ -1699,7 +1782,7 @@ error:
   MTLRenderPipelineColorAttachmentDescriptor* colorAttachmentDescriptor = \
       pipelineStateDescriptor.colorAttachments[0];
   colorAttachmentDescriptor.pixelFormat = pixelFormat;
-  pipelineStateDescriptor.stencilAttachmentPixelFormat = MTLPixelFormatStencil8;
+  pipelineStateDescriptor.stencilAttachmentPixelFormat = kStencilFormat;
   pipelineStateDescriptor.fragmentFunction = _fragmentFunction;
   pipelineStateDescriptor.vertexFunction = _vertexFunction;
   pipelineStateDescriptor.vertexDescriptor = _vertexDescriptor;
@@ -1733,22 +1816,22 @@ error:
 
 // Re-creates stencil texture whenever the specified size is bigger.
 - (void)updateStencilTextureToSize:(vector_uint2*)size {
-  if (_buffers->stencilTexture != nil &&
-      (_buffers->stencilTexture.width < size->x ||
-       _buffers->stencilTexture.height < size->y)) {
-    _buffers->stencilTexture = nil;
+  if (_buffers.stencilTexture != nil &&
+      (_buffers.stencilTexture.width < size->x ||
+       _buffers.stencilTexture.height < size->y)) {
+    _buffers.stencilTexture = nil;
   }
-  if (_buffers->stencilTexture == nil) {
+  if (_buffers.stencilTexture == nil) {
     MTLTextureDescriptor* stencilTextureDescriptor = [MTLTextureDescriptor
-        texture2DDescriptorWithPixelFormat:MTLPixelFormatStencil8
+        texture2DDescriptorWithPixelFormat:kStencilFormat
         width:size->x
         height:size->y
         mipmapped:NO];
-#if TARGET_OS_OSX == 1
-    stencilTextureDescriptor.resourceOptions = MTLResourceStorageModePrivate;
-#endif
     stencilTextureDescriptor.usage = MTLTextureUsageRenderTarget;
-    _buffers->stencilTexture = [_metalLayer.device
+#if TARGET_OS_OSX || TARGET_OS_SIMULATOR || TARGET_OS_MACCATALYST
+    stencilTextureDescriptor.storageMode = MTLStorageModePrivate;
+#endif  // TARGET_OS_OSX || TARGET_OS_SIMULATOR || TARGET_OS_MACCATALYST
+    _buffers.stencilTexture = [_metalLayer.device
         newTextureWithDescriptor:stencilTextureDescriptor];
   }
 }

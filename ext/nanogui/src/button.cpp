@@ -16,13 +16,13 @@
 
 NAMESPACE_BEGIN(nanogui)
 
-Button::Button(Widget *parent, const std::string &caption, int icon)
+Button::Button(Widget *parent, std::string_view caption, int icon)
     : Widget(parent), m_caption(caption), m_icon(icon),
       m_icon_position(IconPosition::LeftCentered), m_pushed(false),
       m_flags(NormalButton), m_background_color(Color(0, 0)),
       m_text_color(Color(0, 0)) { }
 
-Vector2i Button::preferred_size(NVGcontext *ctx) const {
+Vector2i Button::preferred_size_impl(NVGcontext *ctx) const {
     int font_size = m_font_size == -1 ? m_theme->m_button_font_size : m_font_size;
     nvgFontSize(ctx, font_size);
     nvgFontFace(ctx, "sans-bold");
@@ -35,7 +35,7 @@ Vector2i Button::preferred_size(NVGcontext *ctx) const {
             nvgFontFace(ctx, "icons");
             nvgFontSize(ctx, ih);
             iw = nvgTextBounds(ctx, 0, 0, utf8(m_icon).data(), nullptr, nullptr)
-                + m_size.y() * 0.15f;
+                + font_size * 0.15f;
         } else {
             int w, h;
             ih *= 0.9f;
@@ -43,7 +43,7 @@ Vector2i Button::preferred_size(NVGcontext *ctx) const {
             iw = w * ih / h;
         }
     }
-    return Vector2i((int)(tw + iw) + 20, font_size + 10);
+    return Vector2i((int)(tw + iw), font_size) + m_padding;;
 }
 
 bool Button::mouse_enter_event(const Vector2i &p, bool enter) {
@@ -189,7 +189,7 @@ void Button::draw(NVGcontext *ctx) {
             iw = w * ih / h;
         }
         if (m_caption != "")
-            iw += m_size.y() * 0.15f;
+            iw += font_size * 0.15f;
         nvgFillColor(ctx, text_color);
         nvgTextAlign(ctx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
         Vector2f icon_pos = center;

@@ -34,7 +34,7 @@ public:
     ColorPicker(Widget *parent, const Color& color = Color(1.f, 0.f, 0.f, 1.f));
 
     /// The callback executed when the ColorWheel changes.
-    std::function<void(const Color &)> callback() const { return m_callback; }
+    const std::function<void(const Color &)> &callback() const { return m_callback; }
 
     /**
      * Sets the callback is executed as the ColorWheel itself is changed.  Set
@@ -52,7 +52,7 @@ public:
      * **and** the user clicks the \ref nanogui::ColorPicker::m_pick_button or
      * \ref nanogui::ColorPicker::m_reset_button.
      */
-    std::function<void(const Color &)> final_callback() const { return m_final_callback; }
+    const std::function<void(const Color &)> &final_callback() const { return m_final_callback; }
 
     /**
      * The callback to execute when a new Color is selected on the ColorWheel
@@ -67,16 +67,16 @@ public:
     void set_color(const Color& color);
 
     /// The current caption of the \ref nanogui::ColorPicker::m_pick_button.
-    const std::string &pick_button_caption() { return m_pick_button->caption(); }
+    std::string_view pick_button_caption() { return m_pick_button->caption(); }
 
     /// Sets the current caption of the \ref nanogui::ColorPicker::m_pick_button.
-    void set_pick_button_caption(const std::string &caption) { m_pick_button->set_caption(caption); }
+    void set_pick_button_caption(std::string_view caption) { m_pick_button->set_caption(caption); }
 
     /// The current caption of the \ref nanogui::ColorPicker::m_reset_button.
-    const std::string &reset_button_caption() { return m_reset_button->caption(); }
+    std::string_view reset_button_caption() { return m_reset_button->caption(); }
 
     /// Sets the current caption of the \ref nanogui::ColorPicker::m_reset_button.
-    void set_reset_button_caption(const std::string &caption) { m_reset_button->set_caption(caption); }
+    void set_reset_button_caption(std::string_view caption) { m_reset_button->set_caption(caption); }
 protected:
     /// The "fast" callback executed when the ColorWheel has changed.
     std::function<void(const Color &)> m_callback;

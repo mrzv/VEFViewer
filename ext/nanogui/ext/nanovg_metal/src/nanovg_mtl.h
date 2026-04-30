@@ -31,7 +31,6 @@ extern "C" {
 #include "nanovg.h"
 
 // Create flags
-
 enum NVGcreateFlags {
   // Flag indicating if geometry based anti-aliasing is used (may not be
   // needed when using MSAA).
@@ -51,6 +50,15 @@ enum NVGcreateFlags {
 // These are additional flags on top of NVGimageFlags.
 enum NVGimageFlagsMetal {
   NVG_IMAGE_NODELETE = 1 << 16, // Do not delete Metal texture handle.
+};
+
+// The possible OS targets.
+enum MNVGTarget {
+  MNVG_IOS,
+  MNVG_MACOS,
+  MNVG_SIMULATOR,
+  MNVG_TVOS,
+  MNVG_UNKNOWN,
 };
 
 struct MNVGframebuffer {
@@ -85,6 +93,8 @@ void mnvgDeleteFramebuffer(MNVGframebuffer* framebuffer);
 // Metal bridging functions
 //
 
+void mnvgSetColorTexture(NVGcontext* ctx, void *colorTexture);
+
 // Clear context on next frame, must be called before nvgEndFrame
 void mnvgClearWithColor(NVGcontext* ctx, NVGcolor color);
 
@@ -94,15 +104,15 @@ int mnvgCreateImageFromHandle(NVGcontext* ctx, void* textureId, int imageFlags);
 // Returns a pointer to the corresponded `id<MTLDevice>` object.
 void* mnvgDevice(NVGcontext* ctx);
 
-// Optional: set the target color texture
-void mnvgSetColorTexture(NVGcontext* ctx, void *texture);
-
 // Returns a pointer to the `id<MTLTexture>` object of the specified image.
 void* mnvgImageHandle(NVGcontext* ctx, int image);
 
 // Copies the pixels from the specified image into the specified `data`.
 void mnvgReadPixels(NVGcontext* ctx, int image, int x, int y, int width,
                     int height, void* data);
+
+// Returns the current OS target.
+enum MNVGTarget mnvgTarget();
 
 #ifdef __cplusplus
 }

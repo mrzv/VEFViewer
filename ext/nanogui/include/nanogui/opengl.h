@@ -25,6 +25,7 @@
 #    else
 #      if defined(__APPLE__)
 #        define GLFW_INCLUDE_GLCOREARB
+#        define GLFW_INCLUDE_GLEXT
 #      else
 #        define GL_GLEXT_PROTOTYPES
 #      endif
@@ -45,8 +46,12 @@
 #  if NANOGUI_GLES_VERSION == 2
 #    include <GLES2/gl2ext.h>
 #  elif NANOGUI_GLES_VERSION == 3
-#    include <GLES3/gl2ext.h>
+#    include <GLES3/gl3ext.h>
 #  endif
+#endif
+
+#if !defined(GL_TEXTURE_2D_MULTISAMPLE)
+#  define GL_TEXTURE_2D_MULTISAMPLE 0x9100
 #endif
 
 #include <nanovg.h>

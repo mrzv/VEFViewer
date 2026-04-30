@@ -121,7 +121,7 @@ public:
             bool mipmap_manual = false);
 
     /// Load an image from the given file using stb-image
-    Texture(const std::string &filename,
+    Texture(std::string_view filename,
             InterpolationMode min_interpolation_mode = InterpolationMode::Bilinear,
             InterpolationMode mag_interpolation_mode = InterpolationMode::Bilinear,
             WrapMode wrap_mode                       = WrapMode::ClampToEdge);
@@ -156,8 +156,17 @@ public:
     /// Return the number of channels of this texture
     size_t channels() const;
 
-    /// Upload packed pixel data from the CPU to the GPU
+    /// Upload packed pixel data from the CPU to the GPU (synchronous)
     void upload(const uint8_t *data);
+
+    /**
+     * \brief Upload packed pixel data from the CPU to the GPU (asynchronous)
+     *
+     * The ``data`` buffer must remain alive for the duration of the (asynchronous)
+     * operation. The underlying backend will invoke ``callback(payload)`` when
+     * the operation is done, which can be used as a hint to free the buffer.
+     */
+    void upload_async(const uint8_t *data, void (*callback)(void*), void *payload);
 
     /// Upload packed pixel data to a rectangular sub-region of the texture from the CPU to the GPU
     void upload_sub_region(const uint8_t *data, const Vector2i& origin, const Vector2i& size);
@@ -179,12 +188,12 @@ public:
     void *sampler_state_handle() const { return m_sampler_state_handle; }
 #endif
 
+    /// Release all resources
+    virtual ~Texture();
+
 protected:
     /// Initialize the texture handle
     void init();
-
-    /// Release all resources
-    virtual ~Texture();
 
 protected:
     PixelFormat m_pixel_format;
